@@ -1,6 +1,6 @@
 // 記録画面: 体重・筋トレ・ジョギングの入力、一覧、編集、削除
 import { bmi, energyPlan, epley1RM, fmtInt, fmtNum, formatDuration, formatPace, latestWeight, paceSecPerKm, sortByDate, todayStr } from '../calc.js';
-import { MEAL_SLOTS, newId, slotForHour, syncMealTotal } from '../storage.js';
+import { MEAL_SLOTS, mealDailyTotals, newId, slotForHour, syncMealTotal } from '../storage.js';
 import { aiKey, estimateMeal } from '../ai.js';
 import { KEEP_DAYS, deletePhoto, getPhoto, savePhoto, shrinkPhoto } from '../photos.js';
 import { confirmDialog, field, fmtDateShort, h, segmented, toast } from '../ui.js';
@@ -60,6 +60,7 @@ export function render(root, app, params) {
     form,
   ));
 
+  if (state.type === 'meal') root.append(mealTotalsSection(app));
   root.append(listSection(app, list));
 }
 
@@ -210,6 +211,40 @@ function mealForm(app, editing) {
     if (!handled) toast(editing ? '更新しました' : `${SLOT_LABEL[rec.slot]}を記録しました${k != null ? `（${fmtInt(k)} kcal）` : ''}`);
   });
   return form;
+}
+
+/** 食事の 1 日ごとの合計（直近 30 日分。行を押すとカレンダーのその日） */
+function mealTotalsSection(app) {
+  const days = mealDailyTotals(app.data.meals).slice(0, 30);
+  const s = app.data.settings;
+  const latest = latestWeight(app.data.weights);
+  const plan = latest ? energyPlan({ ...s, weightKg: latest.weightKg, today: todayStr() }) : null;
+  const target = plan ? (plan.intakeTarget ?? plan.tdee) : null;
+  const section = h('section', { class: 'card' }, h('h2', { class: 'card-title', text: '1 日ごとの合計（食事）' }));
+  if (!days.length) {
+    section.append(h('p', { class: 'empty', text: 'まだ食事の記録がありません。' }));
+    return section;
+  }
+  const avg = Math.round(days.reduce((a, d) => a + d.total, 0) / days.length);
+  section.append(h('p', { class: 'meal-avg' },
+    h('span', { text: `直近 ${days.length} 日の 1 日平均` }), h('strong', { text: `${fmtInt(avg)} kcal` }),
+    target ? h('span', { class: 'meal-avg-target', text: `目安 ${fmtInt(target)} kcal` }) : null));
+  const short = { breakfast: '朝', lunch: '昼', dinner: '夕', snack: '間' };
+  section.append(h('ul', { class: 'meal-days' }, days.map((d) => {
+    const over = target && d.total > target;
+    const pct = target ? Math.min(100, Math.round((d.total / target) * 100)) : 0;
+    return h('li', {}, h('button', {
+      type: 'button', class: `meal-day${over ? ' over' : ''}`,
+      'aria-label': `${fmtDateShort(d.date)} 合計 ${fmtInt(d.total)} kcal${over ? '（目安を超えています）' : ''}。その日の記録を開く`,
+      onclick: () => app.navigate('calendar', { date: d.date }),
+    },
+    h('span', { class: 'md-date', text: fmtDateShort(d.date) }),
+    h('strong', { class: 'md-total', text: `${fmtInt(d.total)} kcal` }),
+    h('span', { class: 'md-slots', text: MEAL_SLOTS.map(([k]) => `${short[k]} ${d.bySlot[k] ? fmtInt(d.bySlot[k]) : '-'}`).join('　') }),
+    target ? h('span', { class: 'md-bar', 'aria-hidden': 'true' }, h('span', { style: `width:${pct}%` })) : null));
+  })));
+  if (!target) section.append(h('p', { class: 'card-note', text: '設定で身長・年齢・性別を入れると、1 日の目安と比べた棒を表示します。' }));
+  return section;
 }
 
 /* ---------- ダンス・その他（v2.11.0） ---------- */
