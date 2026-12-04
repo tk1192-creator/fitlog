@@ -114,3 +114,30 @@ export function calorieBalance(data, today, targetKcal, tdee, days = 7) {
     fatKg: round(sumMaintain / KCAL_PER_KG_FAT, 2),
   };
 }
+
+/* ---------- 次の健診までの目標（v2.20.0） ---------- */
+
+/**
+ * 健診日までの残り・必要なペース・今のペースでの見込み（純粋関数）
+ * @param checkup { date, targetKg, lastKg } / currentKg 最新の体重 / trend weightTrend の結果（なければ null）
+ */
+export function checkupPlan(checkup, currentKg, heightCm, trend, today) {
+  if (!checkup || !(currentKg > 0)) return null;
+  const days = daysBetween(today, checkup.date);
+  const remain = round(currentKg - checkup.targetKg, 1); // 減らす量（正）
+  const perWeek = days > 0 ? round((remain / days) * 7, 2) : null;
+  const bmi = (kg) => (heightCm > 0 ? round(kg / (heightCm / 100) ** 2, 1) : null);
+  const projected = trend && days > 0 ? round(trend.current + trend.slopePerDay * days, 1) : null;
+  const total = checkup.lastKg != null ? checkup.lastKg - checkup.targetKg : null;
+  return {
+    days, remain, perWeek,
+    kcalPerDay: days > 0 ? Math.round((remain * KCAL_PER_KG_FAT) / days) : null,
+    bmiNow: bmi(currentKg), bmiTarget: bmi(checkup.targetKg),
+    fromLast: checkup.lastKg != null ? round(currentKg - checkup.lastKg, 1) : null,
+    progress: total > 0 ? Math.max(0, Math.min(100, Math.round(((checkup.lastKg - currentKg) / total) * 100))) : null,
+    projected, reach: projected != null ? projected <= checkup.targetKg : null,
+    // 届く見込みのときは「いつごろ届くか」（健診日より先まで直線で伸ばすと、ありえない体重になるため）
+    reachDate: projected != null && projected <= checkup.targetKg && trend.slopePerDay < 0 && remain > 0
+      ? addDays(today, Math.ceil((checkup.targetKg - trend.current) / trend.slopePerDay - 1e-9)) : null,
+  };
+}

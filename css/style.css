@@ -947,3 +947,8 @@ textarea { width: 100%; min-height: 52px; padding: 10px 14px; border: 1px solid 
 .sa-val strong { font-family: var(--font-num); font-size: 17px; color: var(--text-primary); }
 .sa-row.top .sa-label, .sa-row.top .sa-val strong { color: var(--series-2); }
 .sa-hint { margin: 12px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--warn-soft); color: var(--warn-ink); font-size: 14px; }
+
+/* 次の健診までの目標（v2.20.0） */
+.checkup-date { margin: -4px 0 10px; color: var(--text-secondary); }
+.checkup-date strong { font-family: var(--font-num); font-style: italic; font-size: 22px; color: var(--text-primary); margin-left: 4px; }
+.checkup-card .notice { margin-top: 10px; }

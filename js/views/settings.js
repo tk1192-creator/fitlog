@@ -25,7 +25,40 @@ export function render(root, app, params = {}) {
   if (params.focus === 'links') requestAnimationFrame(() => links.scrollIntoView({ block: 'start' }));
   const ai = aiCard(app);
   if (params.focus === 'ai') requestAnimationFrame(() => ai.scrollIntoView({ block: 'start' }));
-  root.append(cloudCard(app), familySettingsCard(app), recordTypeCard(app), ai, links, habitCard(app), shareCard(app), profileCard(app), exerciseCard(app), lockCard(app), dataCard(app), taskDataCard(app), dangerCard(app), aboutCard());
+  root.append(cloudCard(app), familySettingsCard(app), recordTypeCard(app), checkupSettingsCard(app), ai, links, habitCard(app), shareCard(app), profileCard(app), exerciseCard(app), lockCard(app), dataCard(app), taskDataCard(app), dangerCard(app), aboutCard());
+}
+
+/* ---------- 次の健診までの目標（v2.20.0） ---------- */
+
+function checkupSettingsCard(app) {
+  const s = app.data.settings;
+  const c = s.checkup || {};
+  const date = h('input', { type: 'date', value: c.date || '' });
+  const target = h('input', { type: 'number', step: '0.1', min: '20', max: '300', inputmode: 'decimal', value: c.targetKg ?? '', placeholder: '例: 67.8' });
+  const last = h('input', { type: 'number', step: '0.1', min: '20', max: '300', inputmode: 'decimal', value: c.lastKg ?? '', placeholder: '任意' });
+  const bmi25 = s.heightCm ? Math.floor(24.9 * (s.heightCm / 100) ** 2 * 10) / 10 : null;
+  const save = h('button', { type: 'button', class: 'btn btn-primary btn-block', text: '健診の目標を保存' });
+  save.addEventListener('click', () => {
+    const t = Number(target.value);
+    const l = last.value === '' ? null : Number(last.value);
+    if (!date.value) return toast('次の健診日を入れてください');
+    if (!(t >= 20 && t <= 300)) return toast('目標体重は 20〜300kg で入れてください');
+    if (l != null && !(l >= 20 && l <= 300)) return toast('前回の健診の体重は 20〜300kg で入れるか、空欄にしてください');
+    app.update((d) => { d.settings.checkup = { date: date.value, targetKg: t, lastKg: l }; });
+    toast('健診の目標を保存しました。ホームに表示します');
+  });
+  return h('section', { class: 'card', id: 'checkup' },
+    h('h2', { class: 'card-title', text: '次の健診までの目標' }),
+    h('p', { class: 'card-note', text: '健康診断の結果から決めた目標体重を入れると、ホームに「次の健診までの目標」（残り日数・必要なペース・今のペースでの見込み）を出します。' }),
+    field('次の健診日', date),
+    h('div', { class: 'row-2' }, field('健診の目標体重 (kg)', target), field('前回の健診の体重 (kg)', last)),
+    bmi25 ? h('button', { type: 'button', class: 'btn btn-sm', text: `BMI 25 未満の値を入れる（${bmi25}kg）`, onclick: () => { target.value = String(bmi25); } }) : null,
+    save,
+    s.checkup ? h('button', {
+      type: 'button', class: 'btn btn-block', text: 'ホームの表示をやめる',
+      onclick: () => { app.update((d) => { d.settings.checkup = null; }); toast('ホームの表示をやめました'); },
+    }) : null,
+  );
 }
 
 /* ---------- 食事のカロリー（AI。v2.12.0） ---------- */
