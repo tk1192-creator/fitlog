@@ -8,6 +8,7 @@ import { newId } from '../storage.js';
 import { PLAN_KINDS, PLAN_KIND_LABEL, habitsDoneOn, planDone, planTitle, plansOn } from '../plans.js';
 import { TASK_STATUS_LABEL, loadTasks, tasksByDue } from './home-tasks.js';
 import { strengthText } from './records.js';
+import { STUDY_KIND_LABEL, englishEnabled, englishShown } from '../english.js';
 
 const WD = ['月', '火', '水', '木', '金', '土', '日'];
 
@@ -40,6 +41,10 @@ export function render(root, app, params = {}) {
   const jogDays = new Set(app.data.jogs.map((r) => r.date));
   const actDays = new Set((app.data.activities || []).map((r) => r.date));
   const showAct = Boolean(app.data.settings.recordTypes && app.data.settings.recordTypes.activity) || actDays.size > 0;
+  const studyDays = new Set((app.data.studies || []).map((r) => r.date));
+  const showEng = englishShown(app.data);
+  const eng = app.data.settings.english || {};
+  const examDate = englishEnabled(app.data) ? eng.examDate : null;
   const streak = streakWeeks(days, goal, today);
   // タスクの期限（Task Board のデータを読むだけ。この端末の中だけで表示する）
   const taskMap = tasksByDue(loadTasks() || []);
@@ -109,6 +114,8 @@ export function render(root, app, params = {}) {
       const s = strengthDays.has(d);
       const j = jogDays.has(d);
       const a = actDays.has(d);
+      const en = studyDays.has(d);
+      const ex = d === examDate;
       const cls = ['cal-day'];
       if (!d.startsWith(state.month)) cls.push('other');
       if (d === today) cls.push('today');
@@ -121,6 +128,7 @@ export function render(root, app, params = {}) {
       const plOpen = pl.filter((p) => !planDone(p, app.data)); // まだ記録していない予定
       const late = tk.length > 0 && d < today; // 期限切れ
       const what = ([s ? '筋トレ' : null, j ? 'ジョギング' : null, a ? 'ダンス・その他' : null].filter(Boolean).join('と') || '運動なし')
+        + (en ? '、英語' : '') + (ex ? `、${eng.examName}の試験日` : '')
         + (pl.length ? `、運動の予定 ${pl.length} 件` : '')
         + (tk.length ? `、タスクの期限 ${tk.length} 件${late ? '（期限切れ）' : ''}` : '');
       row.append(h('button', {
@@ -133,6 +141,8 @@ export function render(root, app, params = {}) {
         s ? h('i', { class: 'mark mark-strength' }) : null,
         j ? h('i', { class: 'mark mark-jog' }) : null,
         a ? h('i', { class: 'mark mark-activity' }) : null,
+        en ? h('i', { class: 'mark mark-english' }) : null,
+        ex ? h('i', { class: 'mark mark-exam' }) : null,
         plOpen.length ? h('i', { class: `mark mark-plan${d < today ? ' missed' : ''}` }) : null,
         tk.length ? h('i', { class: `mark mark-task${late ? ' late' : ''}` }) : null,
       )));
@@ -150,6 +160,8 @@ export function render(root, app, params = {}) {
     h('span', {}, h('i', { class: 'mark mark-strength' }), ' 筋トレ'),
     h('span', {}, h('i', { class: 'mark mark-jog' }), ' ジョギング'),
     showAct ? h('span', {}, h('i', { class: 'mark mark-activity' }), ' ダンス・その他') : null,
+    showEng ? h('span', {}, h('i', { class: 'mark mark-english' }), ' 英語') : null,
+    examDate ? h('span', {}, h('i', { class: 'mark mark-exam' }), ' 試験日') : null,
     h('span', {}, h('i', { class: 'mark mark-plan' }), ' 運動の予定'),
     taskMap.size ? h('span', {}, h('i', { class: 'mark mark-task' }), ' タスクの期限') : null,
     h('span', {}, h('span', { class: 'wk-badge small', text: 'n' }), ` 週の目標（${goal} 日）達成`),
@@ -195,6 +207,8 @@ function dayDetail(app, date, today, tasks) {
   const slotName = { breakfast: '朝食', lunch: '昼食', dinner: '夕食', snack: '間食' };
   const showAct = Boolean(app.data.settings.recordTypes && app.data.settings.recordTypes.activity) || (app.data.activities || []).length > 0;
   const daily = app.data.daily.filter((x) => x.date === date);
+  const studies = (app.data.studies || []).filter((x) => x.date === date);
+  const eng = app.data.settings.english || {};
   const edit = (type, id) => app.navigate('records', { type, editId: id });
 
   const items = [
@@ -202,6 +216,7 @@ function dayDetail(app, date, today, tasks) {
     ...strength.map((r) => item('strength', r.exercise, strengthText(r), r.memo, () => edit('strength', r.id))),
     ...meals.map((m) => item('meal', `${slotName[m.slot]}${m.kcal != null ? `　${fmtInt(m.kcal)} kcal` : ''}`, m.text, '', () => edit('meal', m.id))),
     ...acts.map((r) => item('activity', r.name, r.minutes ? `${r.minutes} 分` : 'ダンス・その他', r.memo, () => edit('activity', r.id))),
+    ...studies.map((r) => item('english', `英語　${STUDY_KIND_LABEL[r.kind]}`, `${r.minutes} 分${r.material ? `　${r.material}` : ''}`, r.memo, () => edit('english', r.id))),
     ...daily.map((d) => item('daily', '食事・歩数', [d.intakeKcal != null ? `${fmtInt(d.intakeKcal)}kcal` : null, d.steps != null ? `${fmtInt(d.steps)}歩` : null].filter(Boolean).join('　'), d.memo, () => edit('daily', d.id))),
     ...jogs.map((j) => item('jog', 'ジョギング', `${fmtNum(j.distanceKm, 2)}km　${formatDuration(j.durationSec)}　${formatPace(paceSecPerKm(j.durationSec, j.distanceKm))}/km`, j.memo, () => edit('jog', j.id))),
   ];
@@ -209,6 +224,9 @@ function dayDetail(app, date, today, tasks) {
   const card = h('section', { class: 'card' },
     h('h2', { class: 'card-title', text: fmtDateLong(date) }),
   );
+  if (englishEnabled(app.data) && eng.examDate === date) {
+    card.append(h('p', { class: 'day-exam', text: `🎯 ${eng.examName}の試験日（一次試験）` }));
+  }
   if (items.length) card.append(h('ul', { class: 'day-list' }, items));
   else card.append(h('p', { class: 'empty', text: date > today ? 'まだ先の日付です。' : 'この日の記録はありません。' }));
 
@@ -234,8 +252,11 @@ function dayDetail(app, date, today, tasks) {
   if (date <= today) {
     card.append(h('div', { class: 'day-add' },
       h('span', { class: 'card-note', text: 'この日の記録を追加:' }),
-      ...[['weight', '体重'], ['strength', '筋トレ'], ['jog', 'ジョギング'], ['activity', 'ダンス等'], ['daily', '食事・歩数']]
-        .filter(([type]) => type === 'weight' || type === 'daily' || (type === 'activity' ? showAct : (app.data.settings.recordTypes || {})[type] !== false))
+      ...[['weight', '体重'], ['strength', '筋トレ'], ['jog', 'ジョギング'], ['activity', 'ダンス等'], ['english', '英語'], ['daily', '食事・歩数']]
+        .filter(([type]) => {
+          const fixed = { weight: true, daily: true, activity: showAct, english: englishEnabled(app.data) };
+          return type in fixed ? fixed[type] : (app.data.settings.recordTypes || {})[type] !== false;
+        })
         .map(([type, label]) =>
         h('button', { type: 'button', class: 'btn btn-sm', text: `＋${label}`, onclick: () => app.navigate('records', { type, date }) })),
     ));

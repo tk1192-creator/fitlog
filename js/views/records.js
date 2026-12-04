@@ -5,15 +5,18 @@ import { aiKey, estimateMeal } from '../ai.js';
 import { KEEP_DAYS, deletePhoto, getPhoto, savePhoto, shrinkPhoto } from '../photos.js';
 import { confirmDialog, field, fmtDateShort, h, segmented, toast } from '../ui.js';
 import { afterSave } from '../hooks.js';
+import { STUDY_KINDS, STUDY_KIND_LABEL } from '../english.js';
 
-const ALL_TYPES = [['weight', '体重'], ['meal', '食事'], ['strength', '筋トレ'], ['jog', 'ジョギング'], ['activity', 'ダンス・その他'], ['daily', '歩数・kcal']];
-const LIST_KEY = { weight: 'weights', meal: 'meals', strength: 'strength', jog: 'jogs', activity: 'activities', daily: 'daily' };
+const ALL_TYPES = [['weight', '体重'], ['meal', '食事'], ['strength', '筋トレ'], ['jog', 'ジョギング'], ['activity', 'ダンス・その他'], ['english', '英語'], ['daily', '歩数・kcal']];
+const LIST_KEY = { weight: 'weights', meal: 'meals', strength: 'strength', jog: 'jogs', activity: 'activities', english: 'studies', daily: 'daily' };
 const SLOT_LABEL = Object.fromEntries(MEAL_SLOTS);
 
 /** 設定の「使う記録の種類」で選んだものだけ（体重と食事・歩数はいつも出す。編集中・指定された種類は出す） */
 function typesFor(app, keep) {
-  const rt = app.data.settings.recordTypes || {};
-  return ALL_TYPES.filter(([k]) => k === 'weight' || k === 'meal' || k === 'daily' || k === keep || rt[k] !== false && (k !== 'activity' || rt.activity));
+  const s = app.data.settings;
+  const rt = s.recordTypes || {};
+  const optIn = { activity: rt.activity, english: s.english && s.english.enabled }; // 初期値オフの種類
+  return ALL_TYPES.filter(([k]) => k === 'weight' || k === 'meal' || k === 'daily' || k === keep || (k in optIn ? optIn[k] : rt[k] !== false));
 }
 const PAGE = 30;
 
@@ -53,6 +56,7 @@ export function render(root, app, params) {
     : state.type === 'strength' ? strengthForm(app, editing)
       : state.type === 'jog' ? jogForm(app, editing)
         : state.type === 'activity' ? activityForm(app, editing)
+          : state.type === 'english' ? englishForm(app, editing)
           : state.type === 'meal' ? mealForm(app, editing)
             : dailyForm(app, editing);
   root.append(h('section', { class: 'card' + (editing ? ' editing' : '') },
@@ -302,6 +306,39 @@ function activityForm(app, editing) {
     if (m != null && !(m > 0 && m <= 600)) return toast('時間は 1〜600 分で入力してください');
     state.lastActivity = n;
     commit(app, 'activity', { id: editing?.id || newId(), date, name: n, minutes: m == null ? null : Math.round(m), memo: String(f.get('memo') || '').trim() }, editing);
+  });
+  return form;
+}
+
+/* ---------- 英語（v2.21.0。docs/design-english.md） ---------- */
+
+function englishForm(app, editing) {
+  const materials = (app.data.settings.english || {}).materials || [];
+  const listId = 'study-materials';
+  const kind = h('select', { name: 'kind' }, STUDY_KINDS.map(([v, l]) => h('option', { value: v, text: l, selected: (editing?.kind || state.lastStudyKind || 'vocab') === v })));
+  const minutes = numberInput('minutes', editing?.minutes, { step: '5', min: '1', placeholder: '例: 30', inputmode: 'numeric', required: true });
+  const material = h('input', { type: 'text', name: 'material', maxlength: '40', list: listId, value: editing?.material ?? state.lastMaterial ?? '', placeholder: '任意（例: 中学英語の問題集）' });
+  const form = h('form', { class: 'form', novalidate: true },
+    field('日付', dateInput(editing?.date)),
+    h('div', { class: 'row-2' }, field('勉強の種類', kind), field('時間（分）', minutes)),
+    field('教材', material, '候補から選ぶか、自由に入力（候補は設定で変えられます）'),
+    h('datalist', { id: listId }, materials.map((n) => h('option', { value: n }))),
+    field('メモ', memoInput(editing?.memo)),
+    formActions(app, editing, 'english'),
+  );
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = new FormData(form);
+    const date = f.get('date');
+    const m = Number(f.get('minutes'));
+    if (!date) return toast('日付を入力してください');
+    if (date > todayStr()) return toast('未来の日付は入力できません');
+    if (!(m >= 1 && m <= 600)) return toast('時間は 1〜600 分で入力してください');
+    const k = String(f.get('kind'));
+    const mat = String(f.get('material') || '').trim().slice(0, 40);
+    state.lastStudyKind = k;
+    state.lastMaterial = mat;
+    commit(app, 'english', { id: editing?.id || newId(), date, kind: k in STUDY_KIND_LABEL ? k : 'other', minutes: Math.round(m), material: mat, memo: String(f.get('memo') || '').trim().slice(0, 200) }, editing);
   });
   return form;
 }
@@ -626,6 +663,13 @@ function describe(app, rec) {
     return [
       h('strong', { text: rec.name }),
       h('span', { class: 'record-sub', text: rec.minutes ? `${rec.minutes} 分` : '' }),
+      memo,
+    ];
+  }
+  if (state.type === 'english') {
+    return [
+      h('strong', { text: `${STUDY_KIND_LABEL[rec.kind]}　${rec.minutes} 分` }),
+      h('span', { class: 'record-sub', text: rec.material || '' }),
       memo,
     ];
   }

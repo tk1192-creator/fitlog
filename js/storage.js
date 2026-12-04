@@ -1,5 +1,6 @@
 // データの保存・読み込み（localStorage）と、JSON / CSV の入出力
 import { formatDuration, formatPace, paceSecPerKm, todayStr } from './calc.js';
+import { DEFAULT_EXAM_NAME, STUDY_KIND_LABEL } from './english.js';
 
 const KEY = 'fitlog.v1';
 export const SCHEMA_VERSION = 2; // 2: 食事・歩数（daily）と性別・活動レベル・歩数目標を追加
@@ -89,6 +90,8 @@ export function defaultData() {
       hideWeight: false,
       recordTypes: { strength: true, jog: true, activity: false },
       activityNames: [...DEFAULT_ACTIVITIES],
+      // 英語の学習（v2.21.0）。recordTypes に入れると v2.20.0 以前の normalize で消えるため、別のキーにする
+      english: { enabled: false, examName: DEFAULT_EXAM_NAME, examDate: null, targetHours: null, hoursBefore: 0, materials: [] },
     },
     exercises: [...DEFAULT_EXERCISES],
     weights: [],
@@ -100,6 +103,7 @@ export function defaultData() {
     habitLogs: [], // 習慣のチェック（v2.7.0）{id, date, habitId}。1 日 1 項目 1 件
     activities: [], // ダンス・その他の運動（v2.11.0）{id, date, name, minutes, memo}
     meals: [], // 食事（v2.12.0）{id, date, slot, text, kcal, items, note}。kcal は AI の見積もりか手入力
+    studies: [], // 英語の学習（v2.21.0）{id, date, kind, minutes, material, memo}
   };
 }
 
@@ -198,6 +202,7 @@ export function normalize(obj) {
     activityNames: Array.isArray(s.activityNames)
       ? [...new Set(s.activityNames.map(str).map((x) => x.trim().slice(0, 20)).filter(Boolean))].slice(0, 20)
       : [...DEFAULT_ACTIVITIES],
+    english: normalizeEnglish(s.english),
   };
 
   const exercises = Array.isArray(obj.exercises)
@@ -298,6 +303,17 @@ export function normalize(obj) {
     });
   }
 
+  // 英語の学習（v2.21.0）。時間（分）は逆算に使うので必須
+  const studies = [];
+  for (const r of Array.isArray(obj.studies) ? obj.studies : []) {
+    const min = num(r && r.minutes);
+    if (!r || !DATE_RE.test(str(r.date)) || !(min >= 1 && min <= 600)) continue;
+    studies.push({
+      id: str(r.id) || newId(), date: r.date, kind: r.kind in STUDY_KIND_LABEL ? r.kind : 'other', minutes: Math.round(min),
+      material: str(r.material).trim().slice(0, 40), memo: str(r.memo).slice(0, 200),
+    });
+  }
+
   // この版が知らない項目（新しい版で増えたもの）は、中身に手を付けずに残す（v2.6.0）。
   // 古い版の端末で読み書き・同期しても、新しい版の記録や設定が消えないようにするため。
   const extra = {};
@@ -305,7 +321,22 @@ export function normalize(obj) {
   const extraSettings = {};
   for (const [k, v] of Object.entries(obj.settings || {})) if (!(k in base.settings)) extraSettings[k] = v;
 
-  return { ...extra, schemaVersion: SCHEMA_VERSION, settings: { ...extraSettings, ...settings }, exercises, weights, strength, jogs, daily, plans, habits, habitLogs, activities, meals };
+  return { ...extra, schemaVersion: SCHEMA_VERSION, settings: { ...extraSettings, ...settings }, exercises, weights, strength, jogs, daily, plans, habits, habitLogs, activities, meals, studies };
+}
+
+/** 英語の学習の設定（v2.21.0） */
+function normalizeEnglish(e) {
+  const x = e && typeof e === 'object' ? e : {};
+  const t = num(x.targetHours);
+  const b = num(x.hoursBefore);
+  return {
+    enabled: Boolean(x.enabled),
+    examName: str(x.examName).trim().slice(0, 20) || DEFAULT_EXAM_NAME,
+    examDate: DATE_RE.test(str(x.examDate)) ? x.examDate : null,
+    targetHours: t >= 1 && t <= 3000 ? Math.round(t) : null,
+    hoursBefore: b > 0 && b <= 3000 ? Math.round(b * 10) / 10 : 0,
+    materials: Array.isArray(x.materials) ? [...new Set(x.materials.map(str).map((m) => m.trim().slice(0, 40)).filter(Boolean))].slice(0, 20) : [],
+  };
 }
 
 /** よく使うリンクの検証（https の URL だけ。名前は 20 文字、6 件まで） */
@@ -323,7 +354,7 @@ export function normalizeLinks(list) {
   return out;
 }
 
-const KNOWN_KEYS = ['schemaVersion', 'settings', 'exercises', 'weights', 'strength', 'jogs', 'daily', 'plans', 'habits', 'habitLogs', 'activities', 'meals'];
+const KNOWN_KEYS = ['schemaVersion', 'settings', 'exercises', 'weights', 'strength', 'jogs', 'daily', 'plans', 'habits', 'habitLogs', 'activities', 'meals', 'studies'];
 
 /** ファイルとしてダウンロードさせる */
 function download(filename, content, mime) {

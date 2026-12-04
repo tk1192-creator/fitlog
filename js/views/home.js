@@ -8,6 +8,7 @@ import { todayCard } from './home-today.js';
 import { familyCard } from './home-family.js';
 import { mealsCard } from './home-meals.js';
 import { checkupCard } from './home-checkup.js';
+import { englishCard } from './home-english.js';
 import { tasksCard } from './home-tasks.js';
 import { getConfig as cloudConfig } from '../cloud.js';
 
@@ -60,6 +61,7 @@ export function render(root, app) {
         h('p', { class: 'hero-text', text: '下のボタンから体重を記録すると、ここに現在の体重や BMI が表示されます。' }),
       ),
       quickAdd(app),
+      englishCard(app),
       tasksCard(),
       h('p', { class: 'card-note center', text: '動作を試すときは、設定画面の「危険な操作」からサンプルデータを生成できます。' }),
     );
@@ -97,6 +99,8 @@ export function render(root, app) {
   root.append(tasksCard());
   const checkup = checkupCard(app);
   if (checkup) root.append(checkup);
+  const english = englishCard(app);
+  if (english) root.append(english);
   root.append(...goalCards(app, latest));
 }
 
@@ -190,6 +194,7 @@ function quickAdd(app) {
     rt.strength !== false ? quickButton('筋トレ', 'strength', app) : null,
     rt.jog !== false ? quickButton('ジョギング', 'jog', app) : null,
     rt.activity ? quickButton('ダンス等', 'activity', app) : null,
+    app.data.settings.english && app.data.settings.english.enabled ? quickButton('英語', 'english', app) : null,
   ].filter(Boolean);
   return h('section', { class: 'quick-add', 'aria-label': '記録を入力', style: `grid-template-columns: repeat(${buttons.length}, 1fr)` }, buttons);
 }

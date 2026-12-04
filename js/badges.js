@@ -4,6 +4,7 @@
 import { exerciseDays, fmtNum, movingAverage, paceSecPerKm, round, sortByDate, weeklyCounts, addDays } from './calc.js';
 import { PACE_MIN_KM, computeBests, goalDirection } from './pb.js';
 import { pbEventsBetween } from './share.js';
+import { englishShown, streakTimeline as studyStreakTimeline } from './english.js';
 
 /* ---------- 指標の推移（日付ごとの値。バッジの獲得日を求めるのに使う） ---------- */
 
@@ -86,14 +87,24 @@ function metrics(data) {
     fastPace: runningBest(jogs.filter((j) => j.distanceKm >= PACE_MIN_KM).map((j) => ({ date: j.date, value: paceSecPerKm(j.durationSec, j.distanceKm) })), true),
     intakeDays: count(sortByDate((data.daily || []).filter((d) => d.intakeKcal > 0)).map((d) => d.date)),
     stepDays: count(sortByDate((data.daily || []).filter((d) => d.steps != null && d.steps >= stepGoal)).map((d) => d.date)),
+    ...englishMetrics(data),
   };
+}
+
+/** 英語の学習（v2.21.0）：最長の連続日数・合計時間・目標の時間に届いた日 */
+function englishMetrics(data) {
+  const studies = sortByDate(data.studies || []);
+  const e = data.settings.english || {};
+  const hours = cumulative(studies, (r) => r.minutes / 60).map((p) => ({ date: p.date, value: p.value + (e.hoursBefore || 0) }));
+  const reached = e.targetHours ? hours.find((p) => p.value >= e.targetHours) : null;
+  return { engStreak: studyStreakTimeline(studies), engHours: hours, engGoal: reached ? [{ date: reached.date, value: 1 }] : [] };
 }
 
 /* ---------- バッジの一覧 ---------- */
 
 const kg = (dir, n) => `${dir === 'gain' ? '+' : '−'}${n}kg`;
 
-export const BADGE_GROUPS = ['継続', '体重', '筋トレ', 'ジョギング', '食事・歩数'];
+export const BADGE_GROUPS = ['継続', '体重', '筋トレ', 'ジョギング', '食事・歩数', '英語'];
 
 export const BADGES = [
   { id: 'ex1', group: '継続', icon: '👟', name: 'はじめの一歩', desc: '初めて運動を記録', metric: 'exDays', target: 1, unit: '日' },
@@ -124,6 +135,14 @@ export const BADGES = [
   { id: 'meal14', group: '食事・歩数', icon: '🍱', name: '食事 14 日記録', desc: '摂取カロリーを合計 14 日記録', metric: 'intakeDays', target: 14, unit: '日' },
   { id: 'step7', group: '食事・歩数', icon: '🚶', name: '歩数目標 7 日', desc: '歩数の目標を合計 7 日達成', metric: 'stepDays', target: 7, unit: '日' },
   { id: 'step30', group: '食事・歩数', icon: '🗺️', name: '歩数目標 30 日', desc: '歩数の目標を合計 30 日達成', metric: 'stepDays', target: 30, unit: '日' },
+  // 英語（v2.21.0）。英語の記録を使う人にだけ出す
+  { id: 'eng3', group: '英語', icon: '🔤', name: '英語 3 日連続', desc: '英語を 3 日続けて勉強', metric: 'engStreak', target: 3, unit: '日' },
+  { id: 'eng7', group: '英語', icon: '📘', name: '英語 7 日連続', desc: '英語を 7 日続けて勉強', metric: 'engStreak', target: 7, unit: '日' },
+  { id: 'eng30', group: '英語', icon: '🗽', name: '英語 30 日連続', desc: '英語を 30 日続けて勉強', metric: 'engStreak', target: 30, unit: '日' },
+  { id: 'engh10', group: '英語', icon: '⏱️', name: '英語 合計 10 時間', desc: '英語の学習時間の合計', metric: 'engHours', target: 10, unit: '時間' },
+  { id: 'engh50', group: '英語', icon: '📚', name: '英語 合計 50 時間', desc: '英語の学習時間の合計', metric: 'engHours', target: 50, unit: '時間' },
+  { id: 'engh100', group: '英語', icon: '🎓', name: '英語 合計 100 時間', desc: '英語の学習時間の合計', metric: 'engHours', target: 100, unit: '時間' },
+  { id: 'enggoal', group: '英語', icon: '🏆', name: '目標の学習時間に到達', desc: '設定した目標の学習時間に届いた', metric: 'engGoal', target: 1, unit: '' },
 ];
 
 /**
@@ -134,7 +153,8 @@ export const BADGES = [
 export function evaluateBadges(data) {
   const m = metrics(data);
   const dir = goalDirection(data.weights, data.settings.targetWeightKg) || 'loss';
-  return BADGES.map((b) => {
+  const eng = englishShown(data);
+  return BADGES.filter((b) => b.group !== '英語' || eng).map((b) => {
     const tl = m[b.metric] || [];
     const hit = tl.find((p) => (b.lower ? p.value <= b.target : p.value >= b.target));
     const value = tl.length ? tl[tl.length - 1].value : null;
@@ -145,6 +165,7 @@ export function evaluateBadges(data) {
     if (!hit) {
       if (b.lower) remain = value != null ? `今のベスト ${Math.floor(value / 60)}:${String(Math.round(value % 60)).padStart(2, '0')}/km` : 'まだ記録がありません';
       else if (b.metric === 'goal') remain = '目標体重を設定して達成';
+      else if (b.metric === 'engGoal') remain = '設定の目標の学習時間に届くと獲得';
       else remain = `あと ${fmtNum(Math.max(0, b.target - (value || 0)), 1)}${b.unit}`;
     }
     return {

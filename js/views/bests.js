@@ -63,6 +63,7 @@ function badgeCard(app) {
   );
   for (const g of BADGE_GROUPS) {
     const list = all.filter((b) => b.group === g);
+    if (!list.length) continue; // 英語を使わない人には英語の欄を出さない
     card.append(h('h3', { class: 'badge-group', text: g }), h('ul', { class: 'badge-grid' }, list.map((b) => h('li', {
       class: `badge-tile${b.earned ? ' earned' : ''}`,
       'aria-label': `${b.name}：${b.earned ? `${fmtDateShort(b.earned)} 獲得` : `未獲得（${b.remain}）`}。${b.desc}`,
