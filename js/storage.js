@@ -4,6 +4,29 @@ import { formatDuration, formatPace, paceSecPerKm, todayStr } from './calc.js';
 const KEY = 'fitlog.v1';
 export const SCHEMA_VERSION = 2; // 2: 食事・歩数（daily）と性別・活動レベル・歩数目標を追加
 
+export const MEAL_SLOTS = [['breakfast', '朝食'], ['lunch', '昼食'], ['dinner', '夕食'], ['snack', '間食']];
+
+/** 時刻からいちばん近い食事（朝 4〜10 時＝朝食、〜15 時＝昼食、〜21 時＝夕食、それ以外＝間食） */
+export function slotForHour(h) {
+  if (h >= 4 && h < 10) return 'breakfast';
+  if (h >= 10 && h < 15) return 'lunch';
+  if (h >= 17 && h < 21) return 'dinner';
+  return 'snack';
+}
+
+/**
+ * その日の食事の kcal の合計を「食事・歩数」の摂取カロリーに入れる（データを直接書き換える）。
+ * kcal の入った食事がなければ何もしない（手で入れた摂取カロリーを消さない）。
+ */
+export function syncMealTotal(data, date) {
+  const ks = (data.meals || []).filter((m) => m.date === date && m.kcal != null).map((m) => m.kcal);
+  if (!ks.length) return;
+  const total = ks.reduce((a, b) => a + b, 0);
+  const rec = data.daily.find((x) => x.date === date);
+  if (rec) rec.intakeKcal = total;
+  else data.daily.push({ id: newId(), date, intakeKcal: total, steps: null, memo: '' });
+}
+
 export const DEFAULT_ACTIVITIES = ['ダンス', 'ヨガ', 'ストレッチ', '水泳', 'ウォーキング'];
 export const DEFAULT_EXERCISES = ['ベンチプレス', 'スクワット', 'デッドリフト', 'ラットプルダウン', 'ショルダープレス'];
 
@@ -43,6 +66,7 @@ export function defaultData() {
     habits: [], // 習慣の項目（v2.7.0）{id, name}
     habitLogs: [], // 習慣のチェック（v2.7.0）{id, date, habitId}。1 日 1 項目 1 件
     activities: [], // ダンス・その他の運動（v2.11.0）{id, date, name, minutes, memo}
+    meals: [], // 食事（v2.12.0）{id, date, slot, text, kcal, items, note}。kcal は AI の見積もりか手入力
   };
 }
 
@@ -223,6 +247,20 @@ export function normalize(obj) {
     activities.push({ id: str(r.id) || newId(), date: r.date, name, minutes: min > 0 && min <= 600 ? Math.round(min) : null, memo: str(r.memo).slice(0, 200) });
   }
 
+  // 食事（v2.12.0）
+  const meals = [];
+  for (const r of Array.isArray(obj.meals) ? obj.meals : []) {
+    const text = str(r && r.text).trim().slice(0, 200);
+    if (!r || !DATE_RE.test(str(r.date)) || !text || !MEAL_SLOTS.some(([k]) => k === r.slot)) continue;
+    const k = num(r.kcal);
+    meals.push({
+      id: str(r.id) || newId(), date: r.date, slot: r.slot, text,
+      kcal: k >= 0 && k <= 10000 && k != null ? Math.round(k) : null,
+      items: Array.isArray(r.items) ? r.items.slice(0, 20).map((x) => ({ name: str(x && x.name).slice(0, 40), amount: str(x && x.amount).slice(0, 40), kcal: Math.round(num(x && x.kcal) || 0) })) : [],
+      note: str(r.note).slice(0, 300),
+    });
+  }
+
   // この版が知らない項目（新しい版で増えたもの）は、中身に手を付けずに残す（v2.6.0）。
   // 古い版の端末で読み書き・同期しても、新しい版の記録や設定が消えないようにするため。
   const extra = {};
@@ -230,7 +268,7 @@ export function normalize(obj) {
   const extraSettings = {};
   for (const [k, v] of Object.entries(obj.settings || {})) if (!(k in base.settings)) extraSettings[k] = v;
 
-  return { ...extra, schemaVersion: SCHEMA_VERSION, settings: { ...extraSettings, ...settings }, exercises, weights, strength, jogs, daily, plans, habits, habitLogs, activities };
+  return { ...extra, schemaVersion: SCHEMA_VERSION, settings: { ...extraSettings, ...settings }, exercises, weights, strength, jogs, daily, plans, habits, habitLogs, activities, meals };
 }
 
 /** よく使うリンクの検証（https の URL だけ。名前は 20 文字、6 件まで） */
@@ -248,7 +286,7 @@ export function normalizeLinks(list) {
   return out;
 }
 
-const KNOWN_KEYS = ['schemaVersion', 'settings', 'exercises', 'weights', 'strength', 'jogs', 'daily', 'plans', 'habits', 'habitLogs', 'activities'];
+const KNOWN_KEYS = ['schemaVersion', 'settings', 'exercises', 'weights', 'strength', 'jogs', 'daily', 'plans', 'habits', 'habitLogs', 'activities', 'meals'];
 
 /** ファイルとしてダウンロードさせる */
 function download(filename, content, mime) {

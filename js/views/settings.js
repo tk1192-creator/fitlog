@@ -2,6 +2,7 @@
 import { ACTIVITY_LEVELS, daysBetween, todayStr } from '../calc.js';
 import { LINK_MAX, defaultData, exportCSV, exportJSON, newId, normalize, normalizeLinks } from '../storage.js';
 import { REST_SCOPES, restAlertSettings } from '../plans.js';
+import { MODEL as AI_MODEL, aiKey, setAiKey } from '../ai.js';
 import { generateSample } from '../sample.js';
 import { clearAllTasks, clearDoneTasks, countDoneTasks, exportTasksJSON, loadTasks } from './home-tasks.js';
 import { choiceDialog, confirmDialog, field, fmtDateLong, h, toast } from '../ui.js';
@@ -22,7 +23,44 @@ export function unmount() {
 export function render(root, app, params = {}) {
   const links = linksCard(app);
   if (params.focus === 'links') requestAnimationFrame(() => links.scrollIntoView({ block: 'start' }));
-  root.append(cloudCard(app), familySettingsCard(app), recordTypeCard(app), links, habitCard(app), shareCard(app), profileCard(app), exerciseCard(app), lockCard(app), dataCard(app), taskDataCard(app), dangerCard(app), aboutCard());
+  const ai = aiCard(app);
+  if (params.focus === 'ai') requestAnimationFrame(() => ai.scrollIntoView({ block: 'start' }));
+  root.append(cloudCard(app), familySettingsCard(app), recordTypeCard(app), ai, links, habitCard(app), shareCard(app), profileCard(app), exerciseCard(app), lockCard(app), dataCard(app), taskDataCard(app), dangerCard(app), aboutCard());
+}
+
+/* ---------- 食事のカロリー（AI。v2.12.0） ---------- */
+
+function aiCard(app) {
+  const card = h('section', { class: 'card', id: 'ai' }, h('h2', { class: 'card-title', text: '食事のカロリー（AI）' }));
+  const has = Boolean(aiKey());
+  card.append(
+    h('p', { class: 'card-note', text: `食事の記録で「AI でカロリーを見積もる」を押すと、食べたものの文章を Claude（${AI_MODEL}）に送り、カロリーを見積もります。使うには Anthropic の API キーが必要です（1 回 数円ほどの料金がかかります）。` }),
+    h('p', { class: `lock-status${has ? ' on' : ''}`, text: has ? '🔑 この端末に API キーを保存しています' : '🔑 API キー：未設定' }),
+  );
+  const input = h('input', { type: 'password', placeholder: 'sk-ant-…', autocomplete: 'off', 'aria-label': 'Anthropic の API キー' });
+  const form = h('form', { class: 'inline-form' }, input, h('button', { type: 'submit', class: 'btn btn-primary', text: has ? '入れ替える' : '保存' }));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = input.value.trim();
+    if (!/^sk-ant-/.test(v)) return toast('API キーは sk-ant- で始まる文字列です');
+    setAiKey(v);
+    toast('API キーを保存しました（この端末だけ）');
+    app.render();
+  });
+  card.append(form);
+  if (has) {
+    card.append(h('button', {
+      type: 'button', class: 'btn btn-danger btn-block', text: 'この端末から API キーを消す',
+      onclick: async () => {
+        if (!await confirmDialog('この端末に保存した API キーを消します。', { title: 'API キーを消す', okText: '消す', danger: true })) return;
+        setAiKey('');
+        toast('消しました');
+        app.render();
+      },
+    }));
+  }
+  card.append(h('p', { class: 'notice notice-warn', text: '⚠ API キーはパスワードと同じです。キーはこの端末の中だけに保存し、GitHub や家族には送りません。使いすぎを防ぐため、Anthropic の管理画面（Console）で月の上限金額を必ず設定してください。食べたものの文章は Anthropic に送られます。' }));
+  return card;
 }
 
 /* ---------- 使う記録の種類・ホームの体重（v2.11.0） ---------- */

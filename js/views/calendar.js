@@ -190,6 +190,9 @@ function dayDetail(app, date, today, tasks) {
   const strength = app.data.strength.filter((x) => x.date === date);
   const jogs = app.data.jogs.filter((x) => x.date === date);
   const acts = (app.data.activities || []).filter((x) => x.date === date);
+  const mealOrder = { breakfast: 0, lunch: 1, dinner: 2, snack: 3 };
+  const meals = (app.data.meals || []).filter((x) => x.date === date).sort((a, b) => mealOrder[a.slot] - mealOrder[b.slot]);
+  const slotName = { breakfast: '朝食', lunch: '昼食', dinner: '夕食', snack: '間食' };
   const showAct = Boolean(app.data.settings.recordTypes && app.data.settings.recordTypes.activity) || (app.data.activities || []).length > 0;
   const daily = app.data.daily.filter((x) => x.date === date);
   const edit = (type, id) => app.navigate('records', { type, editId: id });
@@ -197,6 +200,7 @@ function dayDetail(app, date, today, tasks) {
   const items = [
     ...weights.map((w) => item('weight', '体重', `${fmtNum(w.weightKg)}kg${w.bodyFatPct != null ? `　体脂肪 ${fmtNum(w.bodyFatPct)}%` : ''}`, w.memo, () => edit('weight', w.id))),
     ...strength.map((r) => item('strength', r.exercise, strengthText(r), r.memo, () => edit('strength', r.id))),
+    ...meals.map((m) => item('meal', `${slotName[m.slot]}${m.kcal != null ? `　${fmtInt(m.kcal)} kcal` : ''}`, m.text, '', () => edit('meal', m.id))),
     ...acts.map((r) => item('activity', r.name, r.minutes ? `${r.minutes} 分` : 'ダンス・その他', r.memo, () => edit('activity', r.id))),
     ...daily.map((d) => item('daily', '食事・歩数', [d.intakeKcal != null ? `${fmtInt(d.intakeKcal)}kcal` : null, d.steps != null ? `${fmtInt(d.steps)}歩` : null].filter(Boolean).join('　'), d.memo, () => edit('daily', d.id))),
     ...jogs.map((j) => item('jog', 'ジョギング', `${fmtNum(j.distanceKm, 2)}km　${formatDuration(j.durationSec)}　${formatPace(paceSecPerKm(j.durationSec, j.distanceKm))}/km`, j.memo, () => edit('jog', j.id))),

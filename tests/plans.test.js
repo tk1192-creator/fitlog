@@ -112,3 +112,28 @@ test('表示の設定: 既定は筋トレ・ジョギングあり、ダンス・
   const t = normalize({ ...defaultData(), settings: { recordTypes: { strength: false, activity: true }, hideWeight: true } }).settings;
   eq([t.recordTypes, t.hideWeight], [{ strength: false, jog: true, activity: true }, true]);
 });
+
+/* ---------- 食事（v2.12.0） ---------- */
+test('食事: 読み込みで検証し、その日の合計を摂取カロリーに入れる（kcal なしなら手入力を残す）', async () => {
+  const { syncMealTotal, slotForHour } = await import('../js/storage.js');
+  const d = normalize({ ...defaultData(), meals: [
+    { id: 'a', date: '2026-12-04', slot: 'breakfast', text: 'パンとコーヒー', kcal: 350 },
+    { id: 'b', date: '2026-12-04', slot: 'snack', text: 'チョコ', kcal: 150.4 },
+    { id: 'c', date: '2026-12-04', slot: 'brunch', text: 'x', kcal: 1 },
+    { id: 'd', date: '2026-12-04', slot: 'lunch', text: '', kcal: 1 },
+  ], daily: [{ id: 'k', date: '2026-12-03', intakeKcal: 1800, steps: 5000 }] });
+  eq(d.meals.map((m) => [m.id, m.kcal]), [['a', 350], ['b', 150]]);
+  syncMealTotal(d, '2026-12-04');
+  eq(d.daily.find((x) => x.date === '2026-12-04').intakeKcal, 500);
+  syncMealTotal(d, '2026-12-03');
+  eq(d.daily.find((x) => x.date === '2026-12-03').intakeKcal, 1800);
+  eq([slotForHour(7), slotForHour(12), slotForHour(19), slotForHour(16), slotForHour(23)], ['breakfast', 'lunch', 'dinner', 'snack', 'snack']);
+});
+test('AI: 見積もりの返答を確かめて取り出す（おかしな値は使わない）', async () => {
+  const { parseEstimate } = await import('../js/ai.js');
+  const r = parseEstimate(JSON.stringify({ items: [{ name: 'ご飯', amount: '150g', kcal: 234 }], total_kcal: 234.4, note: '一般的な量' }));
+  eq([r.total, r.items[0].kcal, r.note], [234, 234, '一般的な量']);
+  let msg = '';
+  try { parseEstimate(JSON.stringify({ items: [], total_kcal: 99999, note: '' })); } catch (e) { msg = e.message; }
+  eq(msg.includes('おかしい'), true);
+});

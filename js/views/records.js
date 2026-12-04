@@ -1,16 +1,18 @@
 // 記録画面: 体重・筋トレ・ジョギングの入力、一覧、編集、削除
 import { bmi, energyPlan, epley1RM, fmtInt, fmtNum, formatDuration, formatPace, latestWeight, paceSecPerKm, sortByDate, todayStr } from '../calc.js';
-import { newId } from '../storage.js';
+import { MEAL_SLOTS, newId, slotForHour, syncMealTotal } from '../storage.js';
+import { aiKey, estimateMeal } from '../ai.js';
 import { confirmDialog, field, fmtDateShort, h, segmented, toast } from '../ui.js';
 import { afterSave } from '../hooks.js';
 
-const ALL_TYPES = [['weight', '体重'], ['strength', '筋トレ'], ['jog', 'ジョギング'], ['activity', 'ダンス・その他'], ['daily', '食事・歩数']];
-const LIST_KEY = { weight: 'weights', strength: 'strength', jog: 'jogs', activity: 'activities', daily: 'daily' };
+const ALL_TYPES = [['weight', '体重'], ['meal', '食事'], ['strength', '筋トレ'], ['jog', 'ジョギング'], ['activity', 'ダンス・その他'], ['daily', '歩数・kcal']];
+const LIST_KEY = { weight: 'weights', meal: 'meals', strength: 'strength', jog: 'jogs', activity: 'activities', daily: 'daily' };
+const SLOT_LABEL = Object.fromEntries(MEAL_SLOTS);
 
 /** 設定の「使う記録の種類」で選んだものだけ（体重と食事・歩数はいつも出す。編集中・指定された種類は出す） */
 function typesFor(app, keep) {
   const rt = app.data.settings.recordTypes || {};
-  return ALL_TYPES.filter(([k]) => k === 'weight' || k === 'daily' || k === keep || rt[k] !== false && (k !== 'activity' || rt.activity));
+  return ALL_TYPES.filter(([k]) => k === 'weight' || k === 'meal' || k === 'daily' || k === keep || rt[k] !== false && (k !== 'activity' || rt.activity));
 }
 const PAGE = 30;
 
@@ -25,6 +27,7 @@ export function render(root, app, params) {
   }
   // カレンダーから「この日の記録を追加」で来たときは、その日付を初期値にする
   state.presetDate = params.date || null;
+  state.presetSlot = params.slot || null;
   if (params.editId) {
     state.type = params.type || state.type;
     state.editingId = params.editId;
@@ -49,7 +52,8 @@ export function render(root, app, params) {
     : state.type === 'strength' ? strengthForm(app, editing)
       : state.type === 'jog' ? jogForm(app, editing)
         : state.type === 'activity' ? activityForm(app, editing)
-          : dailyForm(app, editing);
+          : state.type === 'meal' ? mealForm(app, editing)
+            : dailyForm(app, editing);
   root.append(h('section', { class: 'card' + (editing ? ' editing' : '') },
     h('h2', { class: 'card-title', text: editing ? `記録を編集（${fmtDateShort(editing.date)}）` : '新しい記録' }),
     form,
@@ -95,6 +99,7 @@ async function removeRecord(app, kind, rec) {
   state.editingId = null;
   app.update((d) => {
     d[LIST_KEY[kind]] = d[LIST_KEY[kind]].filter((x) => x.id !== rec.id);
+    if (kind === 'meal') syncMealTotal(d, rec.date);
   });
   toast('削除しました');
 }
@@ -108,6 +113,80 @@ export function strengthText(r) {
 
 function labelOf(kind) {
   return ALL_TYPES.find(([k]) => k === kind)[1];
+}
+
+/* ---------- 食事（v2.12.0）：朝・昼・夕・間食に食べたものと kcal（AI の見積もりか手入力） ---------- */
+
+function mealForm(app, editing) {
+  let estimate = editing ? { items: editing.items || [], note: editing.note || '' } : null;
+  const slot = h('select', { name: 'slot' }, MEAL_SLOTS.map(([v, l]) => h('option', {
+    value: v, text: l, selected: v === (editing?.slot || state.presetSlot || slotForHour(new Date().getHours())),
+  })));
+  const text = h('textarea', { name: 'text', rows: '3', maxlength: '200', placeholder: '例：ご飯 茶碗 1 杯、焼き鮭、味噌汁、ほうれん草のおひたし' });
+  text.value = editing?.text || '';
+  const kcal = numberInput('kcal', editing?.kcal, { step: '1', min: '0', placeholder: 'AI の見積もりか手入力', inputmode: 'numeric' });
+  const result = h('div', { class: 'ai-result', 'aria-live': 'polite' });
+  const showEstimate = () => {
+    result.replaceChildren();
+    if (!estimate || !estimate.items.length) return;
+    result.append(
+      h('ul', { class: 'ai-items' }, estimate.items.map((x) => h('li', {}, h('span', { text: `${x.name}（${x.amount}）` }), h('strong', { text: `${fmtInt(x.kcal)} kcal` })))),
+      estimate.note ? h('p', { class: 'card-note', text: `メモ：${estimate.note}` }) : null,
+      h('p', { class: 'card-note', text: 'AI の見積もりは目安です（量や油の量で 2〜3 割ずれることがあります）。kcal の欄は直せます。' }),
+    );
+  };
+  showEstimate();
+  const aiBtn = h('button', { type: 'button', class: 'btn btn-block ai-btn', text: aiKey() ? '🤖 AI でカロリーを見積もる' : '🤖 AI で見積もる（設定で API キーを入れると使えます）' });
+  aiBtn.addEventListener('click', async () => {
+    if (!aiKey()) return app.navigate('settings', { focus: 'ai' });
+    if (!text.value.trim()) return toast('食べたものを入れてください');
+    aiBtn.disabled = true;
+    aiBtn.textContent = '見積もっています…（数秒）';
+    try {
+      estimate = await estimateMeal(text.value.trim());
+      kcal.value = String(estimate.total);
+      showEstimate();
+      toast(`約 ${fmtInt(estimate.total)} kcal と見積もりました`);
+    } catch (e) {
+      toast(e.message || '見積もれませんでした');
+    } finally {
+      aiBtn.disabled = false;
+      aiBtn.textContent = '🤖 AI でカロリーを見積もる';
+    }
+  });
+  // 食べたものを書き直したら、前の見積もりの内訳は消す（kcal の欄はそのまま）
+  text.addEventListener('input', () => { if (estimate) { estimate = null; showEstimate(); } });
+
+  const form = h('form', { class: 'form', novalidate: true },
+    h('div', { class: 'row-2' }, field('日付', dateInput(editing?.date)), field('食事', slot)),
+    field('食べたもの', text, '何をどのくらい食べたかを、ふだんの言葉で'),
+    aiBtn,
+    result,
+    field('カロリー (kcal)', kcal, 'その日の合計は「歩数・kcal」の摂取カロリーに自動で入ります'),
+    formActions(app, editing, 'meal'),
+  );
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = new FormData(form);
+    const date = f.get('date');
+    const t = String(f.get('text') || '').trim().slice(0, 200);
+    const k = f.get('kcal') === '' ? null : Math.round(Number(f.get('kcal')));
+    if (!date) return toast('日付を入力してください');
+    if (date > todayStr()) return toast('未来の日付は入力できません');
+    if (!t) return toast('食べたものを入れてください');
+    if (k != null && !(k >= 0 && k <= 10000)) return toast('カロリーは 0〜10,000kcal で入力してください');
+    const rec = { id: editing?.id || newId(), date, slot: f.get('slot'), text: t, kcal: k, items: estimate ? estimate.items : [], note: estimate ? estimate.note : '' };
+    state.editingId = null;
+    app.update((d) => {
+      if (editing) d.meals = d.meals.map((x) => (x.id === rec.id ? rec : x));
+      else d.meals.push(rec);
+      syncMealTotal(d, date);
+      if (editing && editing.date !== date) syncMealTotal(d, editing.date);
+    });
+    const handled = afterSave(app, 'meal', rec, Boolean(editing));
+    if (!handled) toast(editing ? '更新しました' : `${SLOT_LABEL[rec.slot]}を記録しました${k != null ? `（${fmtInt(k)} kcal）` : ''}`);
+  });
+  return form;
 }
 
 /* ---------- ダンス・その他（v2.11.0） ---------- */
@@ -452,6 +531,12 @@ function describe(app, rec) {
       h('strong', { text: rec.exercise }),
       h('span', { class: 'record-sub', text: strengthText(rec) }),
       memo,
+    ];
+  }
+  if (state.type === 'meal') {
+    return [
+      h('strong', { text: `${SLOT_LABEL[rec.slot]}${rec.kcal != null ? `　${fmtInt(rec.kcal)} kcal` : ''}` }),
+      h('span', { class: 'record-sub', text: rec.text }),
     ];
   }
   if (state.type === 'activity') {

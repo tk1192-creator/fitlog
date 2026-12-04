@@ -844,3 +844,19 @@ textarea { width: 100%; min-height: 52px; padding: 10px 14px; border: 1px solid 
 /* 筋トレの「ジム」（v2.11.2）：入れない欄は薄く */
 .row-3 input:disabled { opacity: 0.45; }
 .gym-note { margin: 0; }
+
+/* 食事（v2.12.0） */
+.day-meal { border-left-color: var(--gold); }
+.ai-btn { margin-top: 0; }
+.ai-result:empty { display: none; }
+.ai-items { list-style: none; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); display: grid; gap: 4px; }
+.ai-items li { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.ai-items strong { font-family: var(--font-num); white-space: nowrap; }
+.meal-grid { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.meal-row { display: grid; grid-template-columns: 3.2em 1fr auto; gap: 8px; align-items: center; width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.meal-row .slot { font-weight: 800; }
+.meal-row .what { color: var(--text-secondary); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meal-row.empty .what { color: var(--text-muted); }
+.meal-row .kc { font-family: var(--font-num); font-weight: 700; white-space: nowrap; }
+.meal-total { display: flex; justify-content: space-between; font-weight: 700; margin: 4px 2px 0; }
+.meal-total strong { font-family: var(--font-num); font-size: 20px; }
