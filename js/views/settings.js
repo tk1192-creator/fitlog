@@ -711,6 +711,7 @@ function profileCard(app) {
         ),
       ),
       field('1 日の歩数目標', n('stepGoal', s.stepGoal, { step: '500', min: '1000', max: '50000', inputmode: 'numeric' })),
+      field('基礎代謝（体重計の値・任意）', n('bmrOverride', s.bmrOverride, { step: '1', min: '500', max: '5000', inputmode: 'numeric', placeholder: '空欄＝計算式' }), '入れると計算式の代わりに使います。体重が変わったら入れ直してください'),
     ),
     h('p', { class: 'card-note', text: '以下は基礎代謝とカロリーの目安の計算に使います。' }),
     h('div', { class: 'row-2' },
@@ -741,10 +742,12 @@ function profileCard(app) {
     if (td && td <= todayStr()) return toast('目標達成日は明日以降の日付を入力してください');
     const stepGoal = Math.round(Number(f.get('stepGoal')));
     if (!(stepGoal >= 1000 && stepGoal <= 50000)) return toast('歩数目標は 1,000〜50,000 歩で入力してください');
+    const bo = f.get('bmrOverride') === '' ? null : Math.round(Number(f.get('bmrOverride')));
+    if (bo != null && !(bo >= 500 && bo <= 5000)) return toast('基礎代謝は 500〜5,000kcal で入力するか、空欄にしてください');
     app.update((d) => {
       Object.assign(d.settings, {
         heightCm, age, targetWeightKg: tw, targetDate: td, weeklyGoalDays: Number(f.get('weeklyGoalDays')),
-        stepGoal, sex: f.get('sex') || null, activityLevel: f.get('activityLevel') || 'normal',
+        stepGoal, sex: f.get('sex') || null, activityLevel: f.get('activityLevel') || 'normal', bmrOverride: bo,
       });
     });
     toast('設定を保存しました');

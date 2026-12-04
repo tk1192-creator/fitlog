@@ -55,6 +55,7 @@ export function defaultData() {
       sex: null, // 'male' | 'female'（基礎代謝の計算に使う）
       activityLevel: 'normal', // 'low' | 'normal' | 'high'
       stepGoal: 8000,
+      bmrOverride: null, // 体重計などで測った基礎代謝（kcal/日。v2.18.0）。入れたときは計算式の代わりに使う
       lastExportAt: null,
       // LINE で家族に報告（v2.4.0）。既定はオフ。体重は増減だけを送る
       share: { enabled: false, name: '', weekly: true, pb: true, weight: false },
@@ -144,6 +145,7 @@ export function normalize(obj) {
     sex: s.sex === 'male' || s.sex === 'female' ? s.sex : null,
     activityLevel: ['low', 'normal', 'high'].includes(s.activityLevel) ? s.activityLevel : 'normal',
     stepGoal: num(s.stepGoal) > 0 ? Math.round(num(s.stepGoal)) : base.settings.stepGoal,
+    bmrOverride: num(s.bmrOverride) >= 500 && num(s.bmrOverride) <= 5000 ? Math.round(num(s.bmrOverride)) : null,
     lastExportAt: s.lastExportAt || null,
     share: {
       enabled: Boolean(s.share && s.share.enabled),
