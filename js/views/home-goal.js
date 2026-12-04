@@ -142,7 +142,7 @@ function energyCard(app, latest) {
   const today = todayStr();
   const rec = app.data.daily.find((x) => x.date === today);
   const plan = energyPlan({ ...s, weightKg: latest.weightKg, today });
-  const card = h('section', { class: 'card' }, h('h2', { class: 'card-title', text: 'カロリーの目標と収支' }));
+  const card = h('section', { class: 'card kcal-detail' }, h('h2', { class: 'card-title', text: 'カロリーの目標と収支' }));
 
   if (!plan) {
     card.append(
