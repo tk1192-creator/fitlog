@@ -80,13 +80,13 @@ test('収支: 今日を除く 7 日の目標・維持との差と、脂肪の量
 
 /* ---------- 次の健診までの目標（v2.20.0） ---------- */
 test('健診: 残り日数・必要なペース・BMI・前回からの差・今のペースでの見込み', () => {
-  const c = { date: '2027-10-01', targetKg: 67.8, lastKg: 74 };
-  const p = checkupPlan(c, 72, 164.7, { current: 72, slopePerDay: -0.02 }, '2026-12-05');
-  eq([p.days, p.remain, p.bmiNow, p.bmiTarget, p.fromLast, p.progress], [300, 4.2, 26.5, 25, -2, 32]);
-  eq([p.perWeek, p.kcalPerDay], [0.1, 101]);
-  eq([p.projected, p.reach, p.reachDate], [66, true, '2027-07-03']); // (67.8−72)÷(−0.02)＝210 日後
-  const slow = checkupPlan(c, 72, 164.7, { current: 72, slopePerDay: -0.005 }, '2026-12-05');
-  eq([slow.projected, slow.reach], [70.5, false]);
-  eq(checkupPlan(null, 72, 164.7, null, '2026-12-05'), null);
-  eq(checkupPlan({ ...c, lastKg: null }, 72, 164.7, null, '2026-12-05').progress, null);
+  const c = { date: '2027-10-01', targetKg: 70, lastKg: 80 };
+  const p = checkupPlan(c, 75, 170, { current: 75, slopePerDay: -0.02 }, '2026-12-05');
+  eq([p.days, p.remain, p.bmiNow, p.bmiTarget, p.fromLast, p.progress], [300, 5, 26, 24.2, -5, 50]);
+  eq([p.perWeek, p.kcalPerDay], [0.12, 120]);
+  eq([p.projected, p.reach, p.reachDate], [69, true, '2027-08-12']); // (70−75)÷(−0.02)＝250 日後
+  const slow = checkupPlan(c, 75, 170, { current: 75, slopePerDay: -0.005 }, '2026-12-05');
+  eq([slow.projected, slow.reach], [73.5, false]);
+  eq(checkupPlan(null, 75, 170, null, '2026-12-05'), null);
+  eq(checkupPlan({ ...c, lastKg: null }, 75, 170, null, '2026-12-05').progress, null);
 });

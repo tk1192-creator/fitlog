@@ -34,7 +34,7 @@ function checkupSettingsCard(app) {
   const s = app.data.settings;
   const c = s.checkup || {};
   const date = h('input', { type: 'date', value: c.date || '' });
-  const target = h('input', { type: 'number', step: '0.1', min: '20', max: '300', inputmode: 'decimal', value: c.targetKg ?? '', placeholder: '例: 67.8' });
+  const target = h('input', { type: 'number', step: '0.1', min: '20', max: '300', inputmode: 'decimal', value: c.targetKg ?? '', placeholder: '例: 70.0' });
   const last = h('input', { type: 'number', step: '0.1', min: '20', max: '300', inputmode: 'decimal', value: c.lastKg ?? '', placeholder: '任意' });
   const bmi25 = s.heightCm ? Math.floor(24.9 * (s.heightCm / 100) ** 2 * 10) / 10 : null;
   const save = h('button', { type: 'button', class: 'btn btn-primary btn-block', text: '健診の目標を保存' });
