@@ -916,3 +916,22 @@ textarea { width: 100%; min-height: 52px; padding: 10px 14px; border: 1px solid 
 .balance-sum { margin: 10px 0 0; font-size: 14px; }
 .balance-sum strong { font-family: var(--font-num); font-size: 18px; color: var(--accent); }
 .balance-sum.plus strong { color: var(--danger); }
+
+/* ホーム：今日のカロリーの帯（v2.17.0） */
+.kcal-strip { display: grid; gap: 6px; width: 100%; margin: -4px 0 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-1); box-shadow: var(--shadow); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ks-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ks-label { font-weight: 800; font-size: 14px; }
+.ks-num { font-size: 13px; color: var(--text-secondary); }
+.ks-num strong { font-family: var(--font-num); font-style: italic; font-size: 24px; color: var(--text-primary); }
+.kcal-strip.over .ks-num strong { color: var(--danger); }
+.ks-bar { display: block; height: 10px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.ks-bar > span { display: block; height: 100%; border-radius: 99px; background: var(--btn-grad); }
+.kcal-strip.over .ks-bar > span { background: linear-gradient(135deg, #e66767, #c93a39); }
+.ks-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); flex-wrap: wrap; }
+.kcal-strip.over .ks-left { color: var(--danger); font-weight: 700; }
+.ks-week { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.ks-dots { display: inline-flex; gap: 3px; }
+.ks-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--border); }
+.ks-dots i.ok { background: var(--accent); }
+.ks-dots i.ng { background: var(--danger); }
+.meal-thumb[hidden] { display: none; }

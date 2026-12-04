@@ -1,5 +1,6 @@
 // ホーム画面（ダッシュボード）
-import { addDays, bmi, bmiCategory, exerciseDays, fmtNum, latestWeight, startWeight, todayStr, weekStart } from '../calc.js';
+import { addDays, bmi, bmiCategory, energyPlan, exerciseDays, fmtInt, fmtNum, latestWeight, startWeight, todayStr, weekStart } from '../calc.js';
+import { calorieBalance, dietTarget } from '../trend.js';
 import { fmtDateShort, h } from '../ui.js';
 import { goalCards, signed } from './home-goal.js';
 import { reviewCard } from './home-review.js';
@@ -81,6 +82,8 @@ export function render(root, app) {
     ),
   ));
 
+  const strip = calorieStrip(app, latest);
+  if (strip) root.append(strip);
   root.append(quickAdd(app));
   root.append(linksCard(app));
   const family = familyCard(app);
@@ -92,6 +95,34 @@ export function render(root, app) {
   if (review) root.append(review);
   root.append(tasksCard());
   root.append(...goalCards(app, latest));
+}
+
+/* ---------- 今日のカロリーの帯（v2.17.0）：目標に対する今日の摂取と、直近 7 日の達成 ---------- */
+function calorieStrip(app, latest) {
+  const s = app.data.settings;
+  const today = todayStr();
+  const plan = energyPlan({ ...s, weightKg: latest.weightKg, today });
+  const dt = dietTarget(plan, latest.weightKg, s.targetWeightKg);
+  if (!dt) return null; // 身長・年齢・性別が未入力（ホームのプロフィールの案内に任せる）
+  const b = calorieBalance(app.data, today, dt.kcal, plan.tdee);
+  const k = b.today.intake;
+  const pct = k == null ? 0 : Math.min(100, Math.round((k / dt.kcal) * 100));
+  const over = k != null && k > dt.kcal;
+  const ok = b.rows.filter((r) => r.intake != null && r.vsTarget <= 0).length;
+  return h('button', {
+    type: 'button', class: `kcal-strip${over ? ' over' : ''}`,
+    'aria-label': `今日の摂取 ${k == null ? 'まだ記録なし' : `${fmtInt(k)} kcal`}、目標 ${fmtInt(dt.kcal)} kcal。直近 7 日で ${ok} 日達成。詳しく見る`,
+    onclick: () => document.querySelector('.kcal-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+  },
+  h('span', { class: 'ks-head' },
+    h('span', { class: 'ks-label', text: '今日のカロリー' }),
+    h('span', { class: 'ks-num' }, h('strong', { text: k == null ? '0' : fmtInt(k) }), ` / ${fmtInt(dt.kcal)} kcal`)),
+  h('span', { class: 'ks-bar', 'aria-hidden': 'true' }, h('span', { style: `width:${pct}%` })),
+  h('span', { class: 'ks-foot' },
+    h('span', { class: 'ks-left', text: k == null ? '食事を記録すると入ります' : over ? `目標を ${fmtInt(k - dt.kcal)} kcal 超えています` : `あと ${fmtInt(dt.kcal - k)} kcal` }),
+    h('span', { class: 'ks-week' },
+      h('span', { class: 'ks-dots', 'aria-hidden': 'true' }, b.rows.map((r) => h('i', { class: r.intake == null ? 'none' : r.vsTarget <= 0 ? 'ok' : 'ng' }))),
+      `7 日中 ${ok} 日達成`)));
 }
 
 /* ---------- 体重を隠すとき（v2.11.0）：大きな欄には今週の運動日数を出す ---------- */
