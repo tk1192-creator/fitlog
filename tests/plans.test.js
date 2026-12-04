@@ -137,3 +137,23 @@ test('AI: 見積もりの返答を確かめて取り出す（おかしな値は�
   try { parseEstimate(JSON.stringify({ items: [], total_kcal: 99999, note: '' })); } catch (e) { msg = e.message; }
   eq(msg.includes('おかしい'), true);
 });
+
+/* ---------- 写真（端末に 30 日）・食事と体重の週ごとの変化（v2.13.0） ---------- */
+test('写真: 30 日を過ぎたものだけ消える', async () => {
+  const ph = await import('../js/photos.js');
+  const now = Date.parse('2026-12-04T00:00:00Z');
+  await ph.savePhoto('t-old', 'data:image/jpeg;base64,AA', now - 31 * 86400000);
+  await ph.savePhoto('t-new', 'data:image/jpeg;base64,BB', now - 29 * 86400000);
+  const n = await ph.purgeOldPhotos(now);
+  eq([n >= 1, await ph.getPhoto('t-old'), await ph.getPhoto('t-new')], [true, null, 'data:image/jpeg;base64,BB']);
+  await ph.deletePhoto('t-new');
+  eq(await ph.getPhoto('t-new'), null);
+});
+test('食事と体重: 週ごとの 1 日平均と体重の前週差', async () => {
+  const { weeklyIntakeWeight } = await import('../js/views/charts.js');
+  const d = normalize({ ...defaultData(),
+    daily: [{ id: 'a', date: '2026-11-24', intakeKcal: 2000 }, { id: 'b', date: '2026-11-25', intakeKcal: 1800 }, { id: 'c', date: '2026-12-01', intakeKcal: 1600 }],
+    weights: [{ id: 'w1', date: '2026-11-24', weightKg: 70 }, { id: 'w2', date: '2026-12-02', weightKg: 69.5 }] });
+  const w = weeklyIntakeWeight(d, '2026-12-04', 2);
+  eq(w.map((x) => [x.weekStart, x.avgKcal, x.days, x.avgWeight, x.diff]), [['2026-11-23', 1900, 2, 70, null], ['2026-11-30', 1600, 1, 69.5, -0.5]]);
+});

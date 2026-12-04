@@ -2,6 +2,8 @@
 import {
   dailyStrengthStats, dayIndex, dayIndexToStr, energyPlan, filterByPeriod, fmtInt, fmtNum, formatPace,
   latestWeight, monthlyJogStats, movingAverage, round, sortByDate, todayStr,
+  addDays,
+  weekStart,
 } from '../calc.js';
 import { forecastGoal, weightTrend } from '../trend.js';
 import { fmtDateShort, h, segmented } from '../ui.js';
@@ -352,4 +354,48 @@ function renderDaily(root, app) {
     plan ? '破線は現在の体重から計算した 1 日の目安です。' : '設定で性別を入力すると、目安の線を表示します。',
     items, 'intakeKcal', 'kcal', kcalLine, kcalLabel);
   dailyBarChart(root, t, '歩数の推移', '破線は 1 日の歩数目標です。', items, 'steps', '歩', s.stepGoal, `目標 ${fmtInt(s.stepGoal)}歩`);
+
+  // 食事と体重の週ごとの変化（v2.13.0）
+  const weeks = weeklyIntakeWeight(app.data, todayStr(), 8);
+  const card = h('section', { class: 'card' },
+    h('h2', { class: 'card-title', text: '食事と体重（週ごと）' }),
+    h('p', { class: 'card-note', text: '食べた量（1 日平均）と、体重の週平均の変化を並べています。摂取が目安を下回った週に体重が減っているかを確かめられます。' }),
+  );
+  if (!weeks.some((w) => w.avgKcal != null || w.avgWeight != null)) card.append(h('p', { class: 'empty', text: 'まだ記録がありません。' }));
+  else {
+    card.append(h('div', { class: 'table-scroll' }, h('table', { class: 'week-table' },
+      h('thead', {}, h('tr', {}, ['週', '摂取（1 日平均）', '体重（週平均）'].map((x) => h('th', { text: x })))),
+      h('tbody', {}, [...weeks].reverse().map((w) => h('tr', {},
+        h('td', { text: fmtDateShort(w.weekStart) }),
+        h('td', {}, w.avgKcal != null ? `${fmtInt(w.avgKcal)}kcal` : '-', h('small', { class: 'wk-sub', text: `${w.days} 日分` })),
+        h('td', { class: w.diff == null ? '' : w.diff < 0 ? 'down' : w.diff > 0 ? 'up' : '' },
+          w.avgWeight != null ? `${fmtNum(w.avgWeight, 1)}kg` : '-',
+          h('small', { class: 'wk-sub', text: w.diff == null ? '' : `前週 ${w.diff > 0 ? '+' : ''}${fmtNum(w.diff, 1)}kg` })),
+      ))),
+    )));
+    if (kcalLine) card.append(h('p', { class: 'card-note', text: `目安：${kcalLabel}` }));
+  }
+  root.append(card);
+}
+
+/** 週ごとの摂取（記録した日の 1 日平均）と体重の週平均・前週差（純粋関数。古い週から並べる） */
+export function weeklyIntakeWeight(data, today, count = 8) {
+  const out = [];
+  let ws = weekStart(today);
+  for (let i = 0; i < count; i++) {
+    const we = addDays(ws, 6);
+    const ks = data.daily.filter((d) => d.date >= ws && d.date <= we && d.intakeKcal > 0).map((d) => d.intakeKcal);
+    const wt = data.weights.filter((w) => w.date >= ws && w.date <= we).map((w) => w.weightKg);
+    out.unshift({
+      weekStart: ws, days: ks.length,
+      avgKcal: ks.length ? Math.round(ks.reduce((a, b) => a + b, 0) / ks.length) : null,
+      avgWeight: wt.length ? round(wt.reduce((a, b) => a + b, 0) / wt.length, 2) : null,
+    });
+    ws = addDays(ws, -7);
+  }
+  for (let i = 0; i < out.length; i++) {
+    const prev = out[i - 1];
+    out[i].diff = prev && prev.avgWeight != null && out[i].avgWeight != null ? round(out[i].avgWeight - prev.avgWeight, 1) : null;
+  }
+  return out;
 }

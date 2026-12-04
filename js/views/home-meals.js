@@ -2,6 +2,7 @@
 import { fmtInt, todayStr } from '../calc.js';
 import { MEAL_SLOTS } from '../storage.js';
 import { h } from '../ui.js';
+import { getPhoto } from '../photos.js';
 
 export function mealsCard(app) {
   const today = todayStr();
@@ -12,12 +13,14 @@ export function mealsCard(app) {
     h('ul', { class: 'meal-grid' }, MEAL_SLOTS.map(([slot, label]) => {
       const list = meals.filter((m) => m.slot === slot);
       const kc = list.reduce((a, m) => a + (m.kcal || 0), 0);
+      const thumb = h('img', { class: 'meal-thumb', alt: '', hidden: true });
+      if (list.length) getPhoto(list[list.length - 1].id).then((u) => { if (u) { thumb.src = u; thumb.hidden = false; } });
       return h('li', {}, h('button', {
         type: 'button', class: `meal-row${list.length ? '' : ' empty'}`,
         'aria-label': list.length ? `${label}：${list.map((m) => m.text).join('、')}（記録を追加）` : `${label}：まだ記録がありません。記録する`,
         onclick: () => app.navigate('records', { type: 'meal', slot }),
       },
-      h('span', { class: 'slot', text: label }),
+      h('span', { class: 'slot' }, label, thumb),
       h('span', { class: 'what', text: list.length ? list.map((m) => m.text).join('、') : '＋ 記録する' }),
       h('span', { class: 'kc', text: list.some((m) => m.kcal != null) ? `${fmtInt(kc)} kcal` : '' })));
     })),

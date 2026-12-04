@@ -2,6 +2,7 @@
 import { bmi, energyPlan, epley1RM, fmtInt, fmtNum, formatDuration, formatPace, latestWeight, paceSecPerKm, sortByDate, todayStr } from '../calc.js';
 import { MEAL_SLOTS, newId, slotForHour, syncMealTotal } from '../storage.js';
 import { aiKey, estimateMeal } from '../ai.js';
+import { KEEP_DAYS, deletePhoto, getPhoto, savePhoto, shrinkPhoto } from '../photos.js';
 import { confirmDialog, field, fmtDateShort, h, segmented, toast } from '../ui.js';
 import { afterSave } from '../hooks.js';
 
@@ -101,6 +102,7 @@ async function removeRecord(app, kind, rec) {
     d[LIST_KEY[kind]] = d[LIST_KEY[kind]].filter((x) => x.id !== rec.id);
     if (kind === 'meal') syncMealTotal(d, rec.date);
   });
+  if (kind === 'meal') deletePhoto(rec.id);
   toast('削除しました');
 }
 
@@ -125,6 +127,21 @@ function mealForm(app, editing) {
   const text = h('textarea', { name: 'text', rows: '3', maxlength: '200', placeholder: '例：ご飯 茶碗 1 杯、焼き鮭、味噌汁、ほうれん草のおひたし' });
   text.value = editing?.text || '';
   const kcal = numberInput('kcal', editing?.kcal, { step: '1', min: '0', placeholder: 'AI の見積もりか手入力', inputmode: 'numeric' });
+  // 写真（端末の中だけに保存し、30 日で消す）
+  let photo = null;
+  let photoRemoved = false;
+  const img = h('img', { class: 'meal-photo', alt: '食事の写真', hidden: true });
+  const showPhoto = (url) => { photo = url; img.src = url || ''; img.hidden = !url; removeBtn.hidden = !url; };
+  const fileInput = h('input', { type: 'file', accept: 'image/*', class: 'visually-hidden', 'aria-label': '食事の写真を選ぶ' });
+  const pickBtn = h('button', { type: 'button', class: 'btn btn-block', text: '📷 写真を撮る・選ぶ', onclick: () => fileInput.click() });
+  const removeBtn = h('button', { type: 'button', class: 'btn btn-sm', text: '写真を外す', hidden: true, onclick: () => { showPhoto(null); photoRemoved = true; } });
+  fileInput.addEventListener('change', async () => {
+    const f = fileInput.files[0];
+    fileInput.value = '';
+    if (!f) return;
+    try { showPhoto(await shrinkPhoto(f)); photoRemoved = false; } catch (_) { toast('写真を読み込めませんでした'); }
+  });
+  if (editing) getPhoto(editing.id).then((u) => { if (u && !photo && !photoRemoved) showPhoto(u); });
   const result = h('div', { class: 'ai-result', 'aria-live': 'polite' });
   const showEstimate = () => {
     result.replaceChildren();
@@ -139,12 +156,13 @@ function mealForm(app, editing) {
   const aiBtn = h('button', { type: 'button', class: 'btn btn-block ai-btn', text: aiKey() ? '🤖 AI でカロリーを見積もる' : '🤖 AI で見積もる（設定で API キーを入れると使えます）' });
   aiBtn.addEventListener('click', async () => {
     if (!aiKey()) return app.navigate('settings', { focus: 'ai' });
-    if (!text.value.trim()) return toast('食べたものを入れてください');
+    if (!text.value.trim() && !photo) return toast('食べたものを書くか、写真を選んでください');
     aiBtn.disabled = true;
     aiBtn.textContent = '見積もっています…（数秒）';
     try {
-      estimate = await estimateMeal(text.value.trim());
+      estimate = await estimateMeal(text.value.trim(), photo);
       kcal.value = String(estimate.total);
+      if (!text.value.trim()) text.value = estimate.items.map((x) => x.name).join('、').slice(0, 200); // 写真だけのときは品目を書き入れる
       showEstimate();
       toast(`約 ${fmtInt(estimate.total)} kcal と見積もりました`);
     } catch (e) {
@@ -159,7 +177,10 @@ function mealForm(app, editing) {
 
   const form = h('form', { class: 'form', novalidate: true },
     h('div', { class: 'row-2' }, field('日付', dateInput(editing?.date)), field('食事', slot)),
-    field('食べたもの', text, '何をどのくらい食べたかを、ふだんの言葉で'),
+    field('食べたもの', text, '何をどのくらい食べたかを、ふだんの言葉で（写真だけでも見積もれます）'),
+    pickBtn, fileInput,
+    h('div', { class: 'meal-photo-box' }, img, removeBtn),
+    h('p', { class: 'card-note', text: `写真はこの端末の中だけに保存し、${KEEP_DAYS} 日たつと自動で消えます（品目と kcal は残ります）。AI で見積もるときは写真も Anthropic に送ります。` }),
     aiBtn,
     result,
     field('カロリー (kcal)', kcal, 'その日の合計は「歩数・kcal」の摂取カロリーに自動で入ります'),
@@ -173,7 +194,7 @@ function mealForm(app, editing) {
     const k = f.get('kcal') === '' ? null : Math.round(Number(f.get('kcal')));
     if (!date) return toast('日付を入力してください');
     if (date > todayStr()) return toast('未来の日付は入力できません');
-    if (!t) return toast('食べたものを入れてください');
+    if (!t) return toast('食べたものを入れてください（写真だけのときは、先に AI で見積もると品目が入ります）');
     if (k != null && !(k >= 0 && k <= 10000)) return toast('カロリーは 0〜10,000kcal で入力してください');
     const rec = { id: editing?.id || newId(), date, slot: f.get('slot'), text: t, kcal: k, items: estimate ? estimate.items : [], note: estimate ? estimate.note : '' };
     state.editingId = null;
@@ -183,6 +204,8 @@ function mealForm(app, editing) {
       syncMealTotal(d, date);
       if (editing && editing.date !== date) syncMealTotal(d, editing.date);
     });
+    if (photo) savePhoto(rec.id, photo).catch(() => toast('写真を保存できませんでした（記録は保存済み）'));
+    else if (photoRemoved) deletePhoto(rec.id);
     const handled = afterSave(app, 'meal', rec, Boolean(editing));
     if (!handled) toast(editing ? '更新しました' : `${SLOT_LABEL[rec.slot]}を記録しました${k != null ? `（${fmtInt(k)} kcal）` : ''}`);
   });
