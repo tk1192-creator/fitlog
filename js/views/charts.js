@@ -9,8 +9,9 @@ import { mealDailyTotals } from '../storage.js';
 import { forecastGoal, weightTrend } from '../trend.js';
 import { fmtDateShort, h, segmented } from '../ui.js';
 import { renderBestList } from './bests.js';
+import { englishEnabled, englishPlan, weeklyStudy } from '../english.js';
 
-const KINDS = [['weight', '体重'], ['strength', '筋トレ'], ['jog', 'ジョギング'], ['daily', '食事・歩数'], ['bests', '自己ベスト']];
+const KINDS = [['weight', '体重'], ['strength', '筋トレ'], ['jog', 'ジョギング'], ['daily', '食事・歩数'], ['english', '英語'], ['bests', '自己ベスト']];
 const PERIODS = [['1m', '1か月'], ['3m', '3か月'], ['1y', '1年'], ['all', '全期間']];
 
 const state = { kind: 'weight', period: '3m', exercise: null, openWeek: null };
@@ -24,12 +25,16 @@ export function unmount() {
 export function render(root, app, params) {
   if (params.kind) state.kind = params.kind;
   const rt = app.data.settings.recordTypes || {};
-  const kinds = KINDS.filter(([k]) => !(k in rt) || rt[k] !== false);
+  const kinds = KINDS.filter(([k]) => (k === 'english' ? englishEnabled(app.data) : !(k in rt) || rt[k] !== false));
   if (!kinds.some(([k]) => k === state.kind)) state.kind = 'weight';
   root.append(segmented(kinds, state.kind, (k) => { state.kind = k; app.render(); }, 'グラフの種類'));
 
   if (state.kind === 'bests') {
     renderBestList(root, app);
+    return;
+  }
+  if (state.kind === 'english') { // 週ごとの合計なので、期間の切り替えは出さない
+    renderEnglish(root, app);
     return;
   }
   root.append(h('div', { class: 'period-row' },
@@ -308,6 +313,16 @@ function renderJog(root, app) {
     data: { labels, datasets: [{ label: '平均ペース', data: months.map((m) => m.paceSec), borderColor: t.s1, backgroundColor: t.s1, borderWidth: 2, pointRadius: 4, pointBorderColor: t.surface, pointBorderWidth: 2 }] },
     options: o2,
   });
+}
+
+/* ---------- 英語（v2.21.0） ---------- */
+
+function renderEnglish(root, app) {
+  const today = todayStr();
+  const studies = app.data.studies || [];
+  const p = englishPlan(app.data.settings.english, studies, today);
+  dailyBarChart(root, theme(), '英語の学習時間（週ごと）の推移', '直近 12 週。月曜始まりの週の合計（分）。破線は、試験日までに必要な 1 週あたりの時間です。',
+    weeklyStudy(studies, today), 'minutes', '分', p.needPerWeek || null, '必要なペース');
 }
 
 /* ---------- 食事・歩数 ---------- */

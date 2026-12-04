@@ -9,5 +9,6 @@ import './badges.test.js';
 import './plans.test.js';
 import './sw.test.js';
 import './family.test.js';
+import './english.test.js';
 
 report();

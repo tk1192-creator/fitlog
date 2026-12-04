@@ -1,5 +1,6 @@
 // 設定画面: プロフィール・目標、種目、データの入出力、危険な操作
 import { ACTIVITY_LEVELS, daysBetween, todayStr } from '../calc.js';
+import { EIKEN_URL } from '../english.js';
 import { LINK_MAX, defaultData, exportCSV, exportJSON, newId, normalize, normalizeLinks } from '../storage.js';
 import { REST_SCOPES, restAlertSettings } from '../plans.js';
 import { MODEL as AI_MODEL, aiKey, setAiKey } from '../ai.js';
@@ -25,7 +26,8 @@ export function render(root, app, params = {}) {
   if (params.focus === 'links') requestAnimationFrame(() => links.scrollIntoView({ block: 'start' }));
   const ai = aiCard(app);
   if (params.focus === 'ai') requestAnimationFrame(() => ai.scrollIntoView({ block: 'start' }));
-  root.append(cloudCard(app), familySettingsCard(app), recordTypeCard(app), checkupSettingsCard(app), ai, links, habitCard(app), shareCard(app), profileCard(app), exerciseCard(app), lockCard(app), dataCard(app), taskDataCard(app), dangerCard(app), aboutCard());
+  if (params.focus === 'english') requestAnimationFrame(() => document.getElementById('english')?.scrollIntoView({ block: 'start' }));
+  root.append(cloudCard(app), familySettingsCard(app), recordTypeCard(app), englishSettingsCard(app), checkupSettingsCard(app), ai, links, habitCard(app), shareCard(app), profileCard(app), exerciseCard(app), lockCard(app), dataCard(app), taskDataCard(app), dangerCard(app), aboutCard());
 }
 
 /* ---------- 次の健診までの目標（v2.20.0） ---------- */
@@ -144,6 +146,69 @@ function recordTypeCard(app) {
     }))),
     add,
   );
+}
+
+/* ---------- 英語の学習（v2.21.0。docs/design-english.md） ---------- */
+
+function englishSettingsCard(app) {
+  const e = app.data.settings.english;
+  const on = h('input', { type: 'checkbox', checked: e.enabled });
+  on.addEventListener('change', () => {
+    app.update((d) => { d.settings.english = { ...d.settings.english, enabled: on.checked }; });
+    toast(on.checked ? '英語の記録を使います。ホームと記録の画面に出します' : '英語の記録を隠しました（これまでの記録は消えません）');
+  });
+  const card = h('section', { class: 'card', id: 'english' },
+    h('h2', { class: 'card-title', text: '英語の学習' }),
+    h('p', { class: 'card-note', text: '英語の勉強の時間を記録し、受ける試験の日と目標の学習時間から、1 週間に必要な時間を逆算します。この設定は人ごとです。' }),
+    h('label', { class: 'check-row' }, on, h('span', { text: '英語の記録を使う（ホーム・記録・カレンダー・グラフに出す）' })),
+  );
+  if (!e.enabled) return card;
+
+  const name = h('input', { type: 'text', maxlength: '20', value: e.examName });
+  const date = h('input', { type: 'date', value: e.examDate || '' });
+  const target = h('input', { type: 'number', step: '1', min: '1', max: '3000', inputmode: 'numeric', value: e.targetHours ?? '', placeholder: '例: 300' });
+  const before = h('input', { type: 'number', step: '0.5', min: '0', max: '3000', inputmode: 'decimal', value: e.hoursBefore || '', placeholder: '任意' });
+  const save = h('button', { type: 'button', class: 'btn btn-primary btn-block', text: '英語の目標を保存' });
+  save.addEventListener('click', () => {
+    const t = target.value === '' ? null : Number(target.value);
+    const b = before.value === '' ? 0 : Number(before.value);
+    if (t != null && !(t >= 1 && t <= 3000)) return toast('目標の学習時間は 1〜3000 時間で入れるか、空欄にしてください');
+    if (!(b >= 0 && b <= 3000)) return toast('始める前に勉強した時間は 0〜3000 時間で入れてください');
+    app.update((d) => {
+      d.settings.english = { ...d.settings.english, examName: name.value.trim().slice(0, 20) || '英検準2級', examDate: date.value || null, targetHours: t == null ? null : Math.round(t), hoursBefore: Math.round(b * 10) / 10 };
+    });
+    toast('英語の目標を保存しました');
+  });
+
+  const materials = e.materials || [];
+  const newMat = h('input', { type: 'text', maxlength: '40', placeholder: '例：中学英語の問題集、単語アプリ' });
+  const add = h('form', { class: 'inline-form' }, newMat, h('button', { type: 'submit', class: 'btn', text: '追加' }));
+  add.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const v = newMat.value.trim().slice(0, 40);
+    if (!v) return toast('教材の名前を入れてください');
+    if (materials.includes(v)) return toast('同じ名前の教材があります');
+    if (materials.length >= 20) return toast('教材の候補は 20 件までです');
+    app.update((d) => { d.settings.english = { ...d.settings.english, materials: [...materials, v] }; });
+    toast(`「${v}」を追加しました`);
+  });
+
+  card.append(
+    field('目標の名前', name),
+    field('受ける試験の日（一次試験日）', date, '試験日は英検の公式サイトで確かめて入れてください'),
+    h('p', { class: 'card-note' }, h('a', { href: EIKEN_URL, target: '_blank', rel: 'noopener noreferrer', text: '英検の試験日程（公式サイト）を開く' })),
+    h('div', { class: 'row-2' }, field('目標の学習時間（時間）', target), field('始める前の時間（時間）', before)),
+    h('p', { class: 'card-note', text: '目標の学習時間は試験までの合計で、今のレベルで大きく変わります。「始める前の時間」は、STRIDE で記録する前に勉強した時間です（任意）。民間サイトでは「ほぼゼロから英検準2級まで 400〜500 時間」とされています（根拠は不明な参考値）。記録を続けて、ホームの見込みを見ながら直してください。' }),
+    save,
+    h('h3', { class: 'notify-title', text: '教材の候補' }),
+    h('p', { class: 'card-note', text: '記録するときの候補です。候補にない教材も、記録の画面で自由に入力できます。' }),
+    h('div', { class: 'habit-chips' }, materials.map((n) => h('button', {
+      type: 'button', class: 'habit-chip', text: `${n} ×`, 'aria-label': `候補「${n}」を外す`,
+      onclick: () => { app.update((d) => { d.settings.english = { ...d.settings.english, materials: materials.filter((x) => x !== n) }; }); toast(`「${n}」を候補から外しました`); },
+    }))),
+    add,
+  );
+  return card;
 }
 
 /* ---------- 家族の部屋（v2.10.0。js/family.js） ---------- */
