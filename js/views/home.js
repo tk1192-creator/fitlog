@@ -7,6 +7,7 @@ import { reviewCard } from './home-review.js';
 import { todayCard } from './home-today.js';
 import { familyCard } from './home-family.js';
 import { mealsCard } from './home-meals.js';
+import { checkupCard } from './home-checkup.js';
 import { tasksCard } from './home-tasks.js';
 import { getConfig as cloudConfig } from '../cloud.js';
 
@@ -94,6 +95,8 @@ export function render(root, app) {
   const review = reviewCard(app);
   if (review) root.append(review);
   root.append(tasksCard());
+  const checkup = checkupCard(app);
+  if (checkup) root.append(checkup);
   root.append(...goalCards(app, latest));
 }
 
