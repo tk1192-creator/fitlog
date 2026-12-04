@@ -5,6 +5,7 @@ import {
   addDays,
   weekStart,
 } from '../calc.js';
+import { mealDailyTotals } from '../storage.js';
 import { forecastGoal, weightTrend } from '../trend.js';
 import { fmtDateShort, h, segmented } from '../ui.js';
 import { renderBestList } from './bests.js';
@@ -12,7 +13,7 @@ import { renderBestList } from './bests.js';
 const KINDS = [['weight', '体重'], ['strength', '筋トレ'], ['jog', 'ジョギング'], ['daily', '食事・歩数'], ['bests', '自己ベスト']];
 const PERIODS = [['1m', '1か月'], ['3m', '3か月'], ['1y', '1年'], ['all', '全期間']];
 
-const state = { kind: 'weight', period: '3m', exercise: null };
+const state = { kind: 'weight', period: '3m', exercise: null, openWeek: null };
 let instances = [];
 
 export function unmount() {
@@ -364,18 +365,45 @@ function renderDaily(root, app) {
   if (!weeks.some((w) => w.avgKcal != null || w.avgWeight != null)) card.append(h('p', { class: 'empty', text: 'まだ記録がありません。' }));
   else {
     card.append(h('div', { class: 'table-scroll' }, h('table', { class: 'week-table' },
-      h('thead', {}, h('tr', {}, ['週', '摂取（1 日平均）', '体重（週平均）'].map((x) => h('th', { text: x })))),
-      h('tbody', {}, [...weeks].reverse().map((w) => h('tr', {},
-        h('td', { text: fmtDateShort(w.weekStart) }),
+      h('thead', {}, h('tr', {}, ['週', '摂取（1日平均）', '体重（週平均）'].map((x) => h('th', { text: x })))),
+      h('tbody', {}, [...weeks].reverse().flatMap((w) => [h('tr', {
+        class: `wk-row${state.openWeek === w.weekStart ? ' open' : ''}`, tabindex: '0', role: 'button',
+        'aria-expanded': String(state.openWeek === w.weekStart), 'aria-label': `${fmtDateShort(w.weekStart)} の週の明細を${state.openWeek === w.weekStart ? '閉じる' : '開く'}`,
+        onclick: () => { state.openWeek = state.openWeek === w.weekStart ? null : w.weekStart; app.render(); },
+        onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } },
+      },
+        h('td', {}, `${state.openWeek === w.weekStart ? '▾' : '▸'} ${fmtDateShort(w.weekStart)}`),
         h('td', {}, w.avgKcal != null ? `${fmtInt(w.avgKcal)}kcal` : '-', h('small', { class: 'wk-sub', text: `${w.days} 日分` })),
         h('td', { class: w.diff == null ? '' : w.diff < 0 ? 'down' : w.diff > 0 ? 'up' : '' },
           w.avgWeight != null ? `${fmtNum(w.avgWeight, 1)}kg` : '-',
           h('small', { class: 'wk-sub', text: w.diff == null ? '' : `前週 ${w.diff > 0 ? '+' : ''}${fmtNum(w.diff, 1)}kg` })),
-      ))),
+      ), state.openWeek === w.weekStart ? weekDetailRow(app, w.weekStart, kcalLine) : null].filter(Boolean))),
     )));
     if (kcalLine) card.append(h('p', { class: 'card-note', text: `目安：${kcalLabel}` }));
   }
   root.append(card);
+}
+
+/** 週の明細：7 日分の合計 kcal（朝昼夕間）と体重。日付を押すとカレンダーのその日 */
+function weekDetailRow(app, ws, target) {
+  const meals = new Map(mealDailyTotals(app.data.meals).map((d) => [d.date, d]));
+  const short = { breakfast: '朝', lunch: '昼', dinner: '夕', snack: '間' };
+  const today = todayStr();
+  const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i)).filter((d) => d <= today);
+  return h('tr', { class: 'wk-detail' }, h('td', { colspan: '3' }, h('ul', { class: 'wk-days' }, days.map((d) => {
+    const intake = app.data.daily.find((x) => x.date === d)?.intakeKcal ?? null;
+    const m = meals.get(d);
+    const w = app.data.weights.find((x) => x.date === d);
+    const over = target && intake > target;
+    return h('li', {}, h('button', {
+      type: 'button', class: 'wk-day', onclick: (e) => { e.stopPropagation(); app.navigate('calendar', { date: d }); },
+      'aria-label': `${fmtDateShort(d)} 摂取 ${intake != null ? `${fmtInt(intake)} kcal` : 'なし'}、体重 ${w ? `${fmtNum(w.weightKg)}kg` : 'なし'}。その日の記録を開く`,
+    },
+    h('span', { class: 'wd-date', text: fmtDateShort(d) }),
+    h('strong', { class: `wd-kcal${over ? ' over' : ''}`, text: intake != null ? `${fmtInt(intake)} kcal` : '-' }),
+    h('span', { class: 'wd-weight', text: w ? `${fmtNum(w.weightKg)}kg` : '-' }),
+    m ? h('span', { class: 'wd-slots', text: Object.entries(short).map(([k, l]) => `${l} ${m.bySlot[k] ? fmtInt(m.bySlot[k]) : '-'}`).join('　') }) : null));
+  }))));
 }
 
 /** 週ごとの摂取（記録した日の 1 日平均）と体重の週平均・前週差（純粋関数。古い週から並べる） */

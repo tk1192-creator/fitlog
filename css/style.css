@@ -883,3 +883,19 @@ textarea { width: 100%; min-height: 52px; padding: 10px 14px; border: 1px solid 
 .md-bar { grid-column: 1 / -1; display: block; height: 5px; margin-top: 4px; border-radius: 99px; background: var(--border); overflow: hidden; }
 .md-bar > span { display: block; height: 100%; background: var(--accent); }
 .meal-day.over .md-bar > span { background: var(--danger); }
+
+/* グラフ：食事と体重の週の明細（v2.15.0） */
+.week-table .wk-row { cursor: pointer; }
+.week-table .wk-row:hover, .week-table .wk-row.open { background: var(--surface-2); }
+.week-table .wk-detail > td { padding: 4px 0 10px; }
+.wk-days { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.wk-day { display: grid; grid-template-columns: 5.2em 1fr auto; gap: 0 8px; width: 100%; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.wd-kcal { font-family: var(--font-num); }
+.wd-kcal.over { color: var(--danger); }
+.wd-weight { font-family: var(--font-num); color: var(--text-secondary); }
+.wd-slots { grid-column: 1 / -1; font-size: 11px; color: var(--text-muted); }
+.week-table { width: 100%; table-layout: fixed; }
+.week-table th:first-child, .week-table td:first-child { width: 30%; }
+.week-table th { font-size: 13px; }
+.wk-day { min-width: 0; box-sizing: border-box; }
+.wd-slots { overflow-wrap: anywhere; }
