@@ -79,3 +79,38 @@ export function estimatedExpenditure(data, today, windowDays = TREND_WINDOW_DAYS
   if (tdee < 1000 || tdee > 5000) return { status: 'odd' };
   return { status: 'ok', tdee, avgIntake: Math.round(avgIntake), days: days.length, perWeek: trend.perWeek };
 }
+
+/* ---------- カロリーの目標と収支（v2.16.0） ---------- */
+
+export const DEFAULT_DEFICIT = 500; // 目標日がないときに 1 日に減らす量（脂肪 7,200kcal/kg で週 約 0.5kg）
+
+/**
+ * ダイエットの目標（1 日の摂取 kcal）。
+ * 目標日があればその日に合わせた摂取の目安、なければ減量なら「維持 − 500」（基礎代謝は下回らない）、それ以外は維持。
+ * @returns {null | {kcal, basis: 'date' | 'pace' | 'maintain'}}
+ */
+export function dietTarget(plan, currentKg, targetKg) {
+  if (!plan) return null;
+  if (plan.intakeTarget != null) return { kcal: plan.intakeTarget, basis: 'date' };
+  if (targetKg > 0 && currentKg > targetKg) return { kcal: Math.max(plan.bmr, plan.tdee - DEFAULT_DEFICIT), basis: 'pace' };
+  return { kcal: plan.tdee, basis: 'maintain' };
+}
+
+/**
+ * 直近 days 日（今日を除く。今日はまだ食べ終わっていないため）と今日の、目標・維持との差。
+ * @returns {{rows: {date, intake, vsTarget, vsMaintain}[], today: {...}, recorded, sumMaintain, sumTarget, fatKg}}
+ */
+export function calorieBalance(data, today, targetKcal, tdee, days = 7) {
+  const row = (date) => {
+    const intake = (data.daily.find((x) => x.date === date) || {}).intakeKcal ?? null;
+    return { date, intake, vsTarget: intake == null ? null : intake - targetKcal, vsMaintain: intake == null ? null : intake - tdee };
+  };
+  const rows = Array.from({ length: days }, (_, i) => row(addDays(today, -(days - i))));
+  const rec = rows.filter((r) => r.intake != null);
+  const sumMaintain = rec.reduce((a, r) => a + r.vsMaintain, 0);
+  return {
+    rows, today: row(today), recorded: rec.length,
+    sumMaintain, sumTarget: rec.reduce((a, r) => a + r.vsTarget, 0),
+    fatKg: round(sumMaintain / KCAL_PER_KG_FAT, 2),
+  };
+}

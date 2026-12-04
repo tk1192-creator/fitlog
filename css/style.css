@@ -899,3 +899,20 @@ textarea { width: 100%; min-height: 52px; padding: 10px 14px; border: 1px solid 
 .week-table th { font-size: 13px; }
 .wk-day { min-width: 0; box-sizing: border-box; }
 .wd-slots { overflow-wrap: anywhere; }
+
+/* カロリーの目標と収支（v2.16.0） */
+.balance { margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
+.balance-title { margin: 0 0 8px; font-size: 14px; }
+.balance-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.balance-row { display: grid; grid-template-columns: 3em 1fr 4.6em; gap: 8px; align-items: center; font-size: 13px; }
+.b-date { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.b-track { position: relative; height: 12px; border-radius: 6px; background: var(--surface-1); }
+.b-track::before { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--text-muted); }
+.b-bar { position: absolute; top: 0; height: 100%; border-radius: 6px; }
+.b-bar.minus { background: var(--accent); }
+.b-bar.plus { background: var(--danger); }
+.b-val { text-align: right; font-family: var(--font-num); font-weight: 700; color: var(--accent); }
+.b-val.plus { color: var(--danger); }
+.balance-sum { margin: 10px 0 0; font-size: 14px; }
+.balance-sum strong { font-family: var(--font-num); font-size: 18px; color: var(--accent); }
+.balance-sum.plus strong { color: var(--danger); }

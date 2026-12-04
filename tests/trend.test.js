@@ -1,6 +1,6 @@
 import { test, eq } from './harness.js';
 import { addDays } from '../js/calc.js';
-import { estimatedExpenditure, forecastGoal, weightTrend } from '../js/trend.js';
+import { calorieBalance, dietTarget, estimatedExpenditure, forecastGoal, weightTrend } from '../js/trend.js';
 
 const TODAY = '2026-11-28';
 /** 今日から遡って days 日分、1 日あたり perDay kg ずつ変わる体重（step 日おき） */
@@ -59,4 +59,21 @@ test('実際の消費: 体重の記録が足りなければ null、あり得な�
   eq(estimatedExpenditure({ weights: [], daily: [] }, TODAY), null);
   const daily = Array.from({ length: 20 }, (_, i) => ({ date: addDays(TODAY, -(i + 1)), intakeKcal: 300 }));
   eq(estimatedExpenditure({ weights: series(70, -0.05), daily }, TODAY).status, 'odd');
+});
+
+/* ---------- カロリーの目標と収支（v2.16.0） ---------- */
+test('目標: 目標日があればそれ、なければ減量は維持−500（基礎代謝が下限）、それ以外は維持', () => {
+  eq(dietTarget({ bmr: 1500, tdee: 2400, intakeTarget: 1900 }, 70, 65), { kcal: 1900, basis: 'date' });
+  eq(dietTarget({ bmr: 1500, tdee: 2400, intakeTarget: null }, 70, 65), { kcal: 1900, basis: 'pace' });
+  eq(dietTarget({ bmr: 1500, tdee: 1800, intakeTarget: null }, 70, 65), { kcal: 1500, basis: 'pace' });
+  eq(dietTarget({ bmr: 1500, tdee: 2400, intakeTarget: null }, 60, 65), { kcal: 2400, basis: 'maintain' });
+  eq(dietTarget(null, 70, 65), null);
+});
+test('収支: 今日を除く 7 日の目標・維持との差と、脂肪の量', () => {
+  const daily = [{ date: '2026-12-01', intakeKcal: 1700 }, { date: '2026-12-03', intakeKcal: 2100 }, { date: '2026-12-04', intakeKcal: 900 }];
+  const b = calorieBalance({ daily }, '2026-12-04', 1900, 2400);
+  eq(b.rows.length, 7);
+  eq(b.rows.at(-1).date, '2026-12-03');
+  eq([b.recorded, b.sumTarget, b.sumMaintain, b.fatKg], [2, 0, -1000, -0.14]);
+  eq([b.today.intake, b.today.vsTarget], [900, -1000]);
 });
