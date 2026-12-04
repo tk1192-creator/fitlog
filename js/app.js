@@ -10,6 +10,7 @@ import { registerSW } from './sw-register.js';
 import * as cloud from './cloud.js';
 import * as family from './family.js';
 import { openFamilySheet } from './views/home-family.js';
+import { purgeOldPhotos } from './photos.js';
 
 const VIEWS = { home, records, charts, calendar, settings };
 const TITLES = { home: 'ホーム', records: '記録', charts: 'グラフ', calendar: 'カレンダー', settings: '設定' };
@@ -144,6 +145,9 @@ registerSW();
 // GitHub との同期（起動時・アプリに戻ったとき・電波が戻ったとき・記録を変えたとき）
 cloud.attachApp(app);
 cloud.startAutoSync();
+
+// 食事の写真：30 日を過ぎたものを消す（数値の記録は残る）
+if ('indexedDB' in window) purgeOldPhotos().catch(() => {});
 
 // 家族の部屋：新しいメッセージが届いたら、ホームを描き直す（入力中なら後回し）
 family.startFamilyPolling();

@@ -37,6 +37,7 @@ const SYSTEM = [
   '量が書かれていなければ、日本の一般的な 1 人前として見積もり、amount にその前提（例：「茶碗 1 杯 150g」）を書いてください。',
   'note には、見積もりの前提や、ずれやすい点（油・ソースの量など）を日本語で 1〜2 文で書いてください。',
   '食べ物以外の内容が書かれていても、食べ物の部分だけを見積もってください。',
+  '写真があるときは、写っている料理と量を写真から判断し、文章があればそれも合わせて見積もってください。',
 ].join('\n');
 
 /** API の返答（JSON 文字列）を確かめて取り出す（純粋関数。テスト用に分けている） */
@@ -52,8 +53,8 @@ export function parseEstimate(text) {
   };
 }
 
-/** 食べたものの文章からカロリーを見積もる。失敗したら理由を日本語の Error で投げる */
-export async function estimateMeal(foodText) {
+/** 食べたものの文章（と写真）からカロリーを見積もる。photo は JPEG の data: URL。失敗したら理由を日本語の Error で投げる */
+export async function estimateMeal(foodText, photo = null) {
   const apiKey = aiKey();
   if (!apiKey) throw new Error('先に「設定 → 食事のカロリー（AI）」で API キーを入れてください');
   if (!navigator.onLine) throw new Error('電波がないため見積もれません');
@@ -69,7 +70,13 @@ export async function estimateMeal(foodText) {
       fallbacks: 'default', // 安全のために断られたときは、サーバー側で推奨のモデルに回す
       system: SYSTEM,
       output_config: { format: { type: 'json_schema', schema: SCHEMA } },
-      messages: [{ role: 'user', content: `食べたもの：${foodText}` }],
+      messages: [{
+        role: 'user',
+        content: [
+          ...(photo ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: photo.split(',')[1] } }] : []),
+          { type: 'text', text: foodText ? `食べたもの：${foodText}` : '写真の食事を見積もってください。' },
+        ],
+      }],
     });
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) throw new Error('API キーが正しくありません（設定で入れ直してください）');
