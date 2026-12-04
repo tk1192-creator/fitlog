@@ -869,3 +869,17 @@ textarea { width: 100%; min-height: 52px; padding: 10px 14px; border: 1px solid 
 .week-table td.down { color: var(--accent); font-weight: 700; }
 .week-table td.up { color: var(--danger); font-weight: 700; }
 .week-table .wk-sub { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+
+/* 記録 → 食事：1 日ごとの合計（v2.14.0） */
+.meal-avg { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 10px; color: var(--text-secondary); font-size: 14px; }
+.meal-avg strong { font-family: var(--font-num); font-size: 24px; color: var(--text-primary); }
+.meal-avg-target { font-size: 12px; color: var(--text-muted); }
+.meal-days { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.meal-day { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.md-date { font-weight: 700; }
+.md-total { justify-self: end; font-family: var(--font-num); font-size: 18px; }
+.meal-day.over .md-total { color: var(--danger); }
+.md-slots { grid-column: 1 / -1; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.md-bar { grid-column: 1 / -1; display: block; height: 5px; margin-top: 4px; border-radius: 99px; background: var(--border); overflow: hidden; }
+.md-bar > span { display: block; height: 100%; background: var(--accent); }
+.meal-day.over .md-bar > span { background: var(--danger); }

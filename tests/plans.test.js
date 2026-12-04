@@ -157,3 +157,13 @@ test('食事と体重: 週ごとの 1 日平均と体重の前週差', async () 
   const w = weeklyIntakeWeight(d, '2026-12-04', 2);
   eq(w.map((x) => [x.weekStart, x.avgKcal, x.days, x.avgWeight, x.diff]), [['2026-11-23', 1900, 2, 70, null], ['2026-11-30', 1600, 1, 69.5, -0.5]]);
 });
+
+/* ---------- 食事の 1 日ごとの合計（v2.14.0） ---------- */
+test('食事: 1 日ごとの合計と朝・昼・夕・間食の内訳（新しい日から、kcal なしは 0）', async () => {
+  const { mealDailyTotals } = await import('../js/storage.js');
+  const r = mealDailyTotals([
+    { date: '2026-12-03', slot: 'breakfast', kcal: 400 }, { date: '2026-12-04', slot: 'lunch', kcal: 650 },
+    { date: '2026-12-04', slot: 'snack', kcal: 150 }, { date: '2026-12-04', slot: 'snack', kcal: null },
+  ]);
+  eq(r.map((d) => [d.date, d.total, d.bySlot.snack, d.count]), [['2026-12-04', 800, 150, 3], ['2026-12-03', 400, 0, 1]]);
+});

@@ -27,6 +27,19 @@ export function syncMealTotal(data, date) {
   else data.daily.push({ id: newId(), date, intakeKcal: total, steps: null, memo: '' });
 }
 
+/** 食事の 1 日ごとの合計（新しい日から）。[{date, total, bySlot: {breakfast, lunch, dinner, snack}, count}] */
+export function mealDailyTotals(meals) {
+  const map = new Map();
+  for (const m of meals || []) {
+    const d = map.get(m.date) || { date: m.date, total: 0, bySlot: { breakfast: 0, lunch: 0, dinner: 0, snack: 0 }, count: 0 };
+    d.total += m.kcal || 0;
+    d.bySlot[m.slot] += m.kcal || 0;
+    d.count++;
+    map.set(m.date, d);
+  }
+  return [...map.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+
 export const DEFAULT_ACTIVITIES = ['ダンス', 'ヨガ', 'ストレッチ', '水泳', 'ウォーキング'];
 export const DEFAULT_EXERCISES = ['ベンチプレス', 'スクワット', 'デッドリフト', 'ラットプルダウン', 'ショルダープレス'];
 
