@@ -296,8 +296,9 @@ export function activityFactor(level, age) {
  *   changePerDay: 目標達成のために 1 日あたり減らす（正）／増やす（負）kcal。目標日がなければ null
  *   intakeTarget: 1 日の摂取目安。目標日がなければ null
  */
-export function energyPlan({ weightKg, heightCm, age, sex, activityLevel, targetWeightKg, targetDate, today }) {
-  const bmr = bmrGanpule(weightKg, heightCm, age, sex);
+export function energyPlan({ weightKg, heightCm, age, sex, activityLevel, targetWeightKg, targetDate, today, bmrOverride }) {
+  // 体重計などで測った基礎代謝があればそれを使う（v2.18.0）。なければ計算式
+  const bmr = bmrOverride > 0 ? bmrOverride : bmrGanpule(weightKg, heightCm, age, sex);
   if (bmr == null) return null;
   const factor = activityFactor(activityLevel, age);
   const tdee = Math.round(bmr * factor);

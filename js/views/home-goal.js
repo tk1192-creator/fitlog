@@ -155,7 +155,7 @@ function energyCard(app, latest) {
     const basisText = dt.basis === 'date' ? `目標日 ${fmtDateLong(s.targetDate)} に ${fmtNum(s.targetWeightKg)}kg`
       : dt.basis === 'pace' ? '週 0.5kg 減のペース（目標日を入れると合わせて計算）' : '今の体重を保つ量';
     card.append(h('div', { class: 'stats stats-3' },
-      stat('基礎代謝', `${fmtInt(plan.bmr)}`, '寝ていても使う量'),
+      stat('基礎代謝', `${fmtInt(plan.bmr)}`, s.bmrOverride ? '体重計の値（設定）' : '寝ていても使う量（計算式）'),
       stat('維持に必要', `${fmtInt(plan.tdee)}`, `今の体重を保つ量（×${plan.factor}）`),
       stat('ダイエットの目標', `${fmtInt(target)}`, `1 日の摂取 kcal`),
     ));

@@ -115,3 +115,13 @@ test('食事・歩数: 1 日 1 件、どちらも空の記録は捨てる', () =
   ] });
   eq(d.daily.map((x) => [x.date, x.intakeKcal, x.steps]), [['2026-11-01', 1800, 8000], ['2026-11-02', null, 0]]);
 });
+
+test('基礎代謝: 体重計の値があれば計算式の代わりに使い、維持・目標もそれに合わせる（v2.18.0）', () => {
+  const base = { weightKg: 70, heightCm: 170, age: 52, sex: 'male', activityLevel: 'normal', targetWeightKg: null, targetDate: null, today: '2026-12-04' };
+  const calc = c.energyPlan(base);
+  const own = c.energyPlan({ ...base, bmrOverride: 1530 });
+  eq([own.bmr, own.tdee], [1530, Math.round(1530 * own.factor)]);
+  eq(calc.bmr !== 1530, true);
+  eq(normalize({ ...defaultData(), settings: { bmrOverride: 99999 } }).settings.bmrOverride, null);
+  eq(normalize({ ...defaultData(), settings: { bmrOverride: '1530' } }).settings.bmrOverride, 1530);
+});
