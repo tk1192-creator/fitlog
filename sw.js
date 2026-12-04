@@ -5,7 +5,7 @@
 // 端末（とくに iPhone）は sw.js そのものの中身が変わったときだけ更新に気づくため、
 // version.js だけを変えると「更新があります」が出ない（v2.9.0・v2.9.1 で発生）。
 // 2 つの値がそろっているかは単体テスト（tests/sw.test.js）で確認する。
-const SW_VERSION = '2.11.2';
+const SW_VERSION = '2.12.0';
 
 const CACHE = `fitlog-v${SW_VERSION}`;
 
@@ -38,6 +38,8 @@ const ASSETS = [
   './js/views/home-review.js',
   './js/views/home-today.js',
   './js/views/home-family.js',
+  './js/views/home-meals.js',
+  './js/ai.js',
   './js/views/track.js',
   './fonts/barlow-condensed-latin-600-normal.woff2',
   './fonts/barlow-condensed-latin-700-normal.woff2',
