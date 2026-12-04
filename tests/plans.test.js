@@ -167,3 +167,16 @@ test('食事: 1 日ごとの合計と朝・昼・夕・間食の内訳（新し�
   ]);
   eq(r.map((d) => [d.date, d.total, d.bySlot.snack, d.count]), [['2026-12-04', 800, 150, 3], ['2026-12-03', 400, 0, 1]]);
 });
+
+/* ---------- どの食事が多い？（v2.19.0） ---------- */
+test('食事: 直近 7 日の朝・昼・夕・間食の 1 日平均と、いちばん多い食事', async () => {
+  const { mealSlotAverages } = await import('../js/storage.js');
+  const meals = [
+    { date: '2026-12-04', slot: 'dinner', kcal: 900 }, { date: '2026-12-04', slot: 'breakfast', kcal: 300 },
+    { date: '2026-12-02', slot: 'dinner', kcal: 700 }, { date: '2026-12-02', slot: 'snack', kcal: 200 },
+    { date: '2026-11-20', slot: 'lunch', kcal: 5000 }, // 7 日より前は数えない
+  ];
+  const a = mealSlotAverages(meals, '2026-12-04');
+  eq([a.days, a.avg.dinner, a.avg.breakfast, a.avg.snack, a.avg.lunch, a.top, a.total], [2, 800, 150, 100, 0, 'dinner', 1050]);
+  eq(mealSlotAverages([], '2026-12-04'), { days: 0, total: 0, avg: { breakfast: 0, lunch: 0, dinner: 0, snack: 0 }, top: null });
+});

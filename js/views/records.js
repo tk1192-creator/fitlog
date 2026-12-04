@@ -1,6 +1,6 @@
 // 記録画面: 体重・筋トレ・ジョギングの入力、一覧、編集、削除
 import { bmi, energyPlan, epley1RM, fmtInt, fmtNum, formatDuration, formatPace, latestWeight, paceSecPerKm, sortByDate, todayStr } from '../calc.js';
-import { MEAL_SLOTS, mealDailyTotals, newId, slotForHour, syncMealTotal } from '../storage.js';
+import { MEAL_SLOTS, mealDailyTotals, mealSlotAverages, newId, slotForHour, syncMealTotal } from '../storage.js';
 import { aiKey, estimateMeal } from '../ai.js';
 import { KEEP_DAYS, deletePhoto, getPhoto, savePhoto, shrinkPhoto } from '../photos.js';
 import { confirmDialog, field, fmtDateShort, h, segmented, toast } from '../ui.js';
@@ -60,7 +60,7 @@ export function render(root, app, params) {
     form,
   ));
 
-  if (state.type === 'meal') root.append(mealTotalsSection(app));
+  if (state.type === 'meal') root.append(mealSlotSection(app), mealTotalsSection(app));
   root.append(listSection(app, list));
 }
 
@@ -211,6 +211,31 @@ function mealForm(app, editing) {
     if (!handled) toast(editing ? '更新しました' : `${SLOT_LABEL[rec.slot]}を記録しました${k != null ? `（${fmtInt(k)} kcal）` : ''}`);
   });
   return form;
+}
+
+/** 朝・昼・夕・間食の 1 日平均（直近 7 日）。いちばん多い食事に印 */
+function mealSlotSection(app) {
+  const a = mealSlotAverages(app.data.meals, todayStr());
+  const section = h('section', { class: 'card' }, h('h2', { class: 'card-title', text: 'どの食事が多い？（直近 7 日の 1 日平均）' }));
+  if (!a.days) {
+    section.append(h('p', { class: 'empty', text: '直近 7 日に食事の記録がありません。' }));
+    return section;
+  }
+  const max = Math.max(...Object.values(a.avg));
+  section.append(h('ul', { class: 'slot-avg' }, MEAL_SLOTS.map(([k, label]) => {
+    const v = a.avg[k];
+    const share = a.total ? Math.round((v / a.total) * 100) : 0;
+    const top = k === a.top;
+    return h('li', { class: `sa-row${top ? ' top' : ''}`, 'aria-label': `${label} 1 日平均 ${fmtInt(v)} kcal（全体の ${share}%）${top ? '。いちばん多い' : ''}` },
+      h('span', { class: 'sa-label', text: label }),
+      h('span', { class: 'sa-track', 'aria-hidden': 'true' }, h('span', { style: `width:${max ? Math.round((v / max) * 100) : 0}%` })),
+      h('span', { class: 'sa-val' }, h('strong', { text: fmtInt(v) }), ` kcal・${share}%`));
+  })));
+  const topLabel = MEAL_SLOTS.find(([k]) => k === a.top)[1];
+  section.append(h('p', { class: 'sa-hint' }, '🎯 いちばん多いのは ', h('strong', { text: topLabel }),
+    `（1 日平均 ${fmtInt(a.avg[a.top])} kcal）。減らすなら、まずここから。`));
+  section.append(h('p', { class: 'card-note', text: `食事を記録した ${a.days} 日の平均です（1 日平均の合計 ${fmtInt(a.total)} kcal）。kcal が空欄の食事は 0 として数えています。` }));
+  return section;
 }
 
 /** 食事の 1 日ごとの合計（直近 30 日分。行を押すとカレンダーのその日） */
