@@ -1,7 +1,7 @@
 // ホーム画面の「目標」と「今週の運動」カード
 import { addDays, daysBetween, energyPlan, exerciseDays, fmtInt, fmtNum, startWeight, streakWeeks, todayStr, weekStart, weeklyChangeNeeded } from '../calc.js';
 import { goalDirection, meetsGoal } from '../pb.js';
-import { INTAKE_MIN_DAYS, estimatedExpenditure, forecastGoal, weightTrend } from '../trend.js';
+import { INTAKE_MIN_DAYS, calorieBalance, dietTarget, estimatedExpenditure, forecastGoal, weightTrend } from '../trend.js';
 import { evaluateBadges, milestoneState } from '../badges.js';
 import { trackGraphic } from './track.js';
 import { fmtDateLong, h } from '../ui.js';
@@ -142,7 +142,7 @@ function energyCard(app, latest) {
   const today = todayStr();
   const rec = app.data.daily.find((x) => x.date === today);
   const plan = energyPlan({ ...s, weightKg: latest.weightKg, today });
-  const card = h('section', { class: 'card' }, h('h2', { class: 'card-title', text: '今日のカロリー・歩数' }));
+  const card = h('section', { class: 'card' }, h('h2', { class: 'card-title', text: 'カロリーの目標と収支' }));
 
   if (!plan) {
     card.append(
@@ -150,29 +150,63 @@ function energyCard(app, latest) {
       h('button', { type: 'button', class: 'btn btn-block', text: '性別を設定する', onclick: () => app.navigate('settings') }),
     );
   } else {
+    const dt = dietTarget(plan, latest.weightKg, s.targetWeightKg);
+    const target = dt.kcal;
+    const basisText = dt.basis === 'date' ? `目標日 ${fmtDateLong(s.targetDate)} に ${fmtNum(s.targetWeightKg)}kg`
+      : dt.basis === 'pace' ? '週 0.5kg 減のペース（目標日を入れると合わせて計算）' : '今の体重を保つ量';
     card.append(h('div', { class: 'stats stats-3' },
-      stat('基礎代謝', `${fmtInt(plan.bmr)}`, 'kcal/日'),
-      stat('消費の目安', `${fmtInt(plan.tdee)}`, `kcal/日（×${plan.factor}）`),
-      stat('摂取の目安', plan.intakeTarget != null ? `${fmtInt(plan.intakeTarget)}` : '-', plan.intakeTarget != null ? 'kcal/日' : '目標達成日の設定で表示'),
+      stat('基礎代謝', `${fmtInt(plan.bmr)}`, '寝ていても使う量'),
+      stat('維持に必要', `${fmtInt(plan.tdee)}`, `今の体重を保つ量（×${plan.factor}）`),
+      stat('ダイエットの目標', `${fmtInt(target)}`, `1 日の摂取 kcal`),
     ));
-    card.append(expenditureNote(app, plan, today));
+    card.append(h('p', { class: 'card-note', text: `目標の根拠：${basisText}。年齢・身長・体重・性別・活動量から計算しています。` }));
     if (plan.belowBmr) {
       card.append(h('p', { class: 'notice notice-warn', text: '⚠ 摂取の目安が基礎代謝を下回っています。無理な減量ペースなので、目標達成日を延ばすことを検討してください。' }));
     }
-    const target = plan.intakeTarget ?? plan.tdee;
     const k = rec?.intakeKcal ?? null;
     const over = k != null && k > target;
-    card.append(meter('摂取カロリー', k, 'kcal', target, over ? 'over' : 'kcal',
-      k == null ? 'まだ記録がありません' : over ? `目安を ${fmtInt(k - target)}kcal 超えています` : `目安まであと ${fmtInt(target - k)}kcal`));
+    const sign = (v) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${fmtInt(Math.abs(v))}`;
+    card.append(meter('今日の摂取', k, 'kcal', target, over ? 'over' : 'kcal',
+      k == null ? 'まだ記録がありません（食事を記録すると自動で入ります）'
+        : `目標より ${sign(k - target)} kcal（維持より ${sign(k - plan.tdee)} kcal）${over ? '　⚠ 目標を超えています' : ''}`));
+    card.append(balanceChart(calorieBalance(app.data, today, target, plan.tdee), sign));
+    card.append(expenditureNote(app, plan, today));
   }
 
   const st = rec?.steps ?? null;
   const done = st != null && st >= s.stepGoal;
   card.append(meter('歩数', st, '歩', s.stepGoal, done ? 'done' : '',
     st == null ? 'まだ記録がありません' : done ? '今日の目標達成！' : `目標まであと ${fmtInt(s.stepGoal - st)} 歩`));
-  card.append(h('button', { type: 'button', class: 'btn btn-block', text: '＋ 食事・歩数を記録', onclick: () => app.navigate('records', { type: 'daily' }) }));
+  card.append(h('button', { type: 'button', class: 'btn btn-block', text: '＋ 食事を記録', onclick: () => app.navigate('records', { type: 'meal' }) }));
   card.append(h('p', { class: 'card-note', text: '基礎代謝は国立健康・栄養研究所の式による推定値、カロリーは脂肪 1kg ≒ 7,200kcal で計算した目安です。' }));
   return card;
+}
+
+/** 直近 7 日の収支（目標との差）の棒と、維持との差の合計を脂肪の量に直したもの */
+function balanceChart(b, sign) {
+  const max = Math.max(300, ...b.rows.map((r) => Math.abs(r.vsTarget || 0)));
+  const box = h('div', { class: 'balance' },
+    h('h3', { class: 'balance-title', text: '直近 7 日の収支（目標との差）' }),
+    h('ul', { class: 'balance-rows' }, b.rows.map((r) => {
+      const v = r.vsTarget;
+      const w = v == null ? 0 : Math.round((Math.abs(v) / max) * 50);
+      const [, mo, da] = r.date.split('-').map(Number);
+      return h('li', { class: 'balance-row', 'aria-label': `${mo}/${da} ${v == null ? '記録なし' : `目標より ${sign(v)} kcal`}` },
+        h('span', { class: 'b-date', text: `${mo}/${da}` }),
+        h('span', { class: 'b-track', 'aria-hidden': 'true' },
+          v == null ? null : h('span', { class: `b-bar ${v > 0 ? 'plus' : 'minus'}`, style: v > 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%` })),
+        h('span', { class: `b-val${v > 0 ? ' plus' : ''}`, text: v == null ? '-' : sign(v) }));
+    })),
+  );
+  if (b.recorded) {
+    box.append(h('p', { class: `balance-sum${b.sumMaintain > 0 ? ' plus' : ''}` },
+      `記録した ${b.recorded} 日で、維持より合計 `, h('strong', { text: `${sign(b.sumMaintain)} kcal` }),
+      `（脂肪にすると 約 ${b.fatKg > 0 ? '+' : ''}${fmtNum(b.fatKg, 2)}kg 分）`));
+  } else {
+    box.append(h('p', { class: 'card-note', text: '食事を記録すると、日ごとの収支が出ます。' }));
+  }
+  box.append(h('p', { class: 'card-note', text: '青＝目標より少なく食べた日、赤＝目標より多く食べた日。今日は食べ終わっていないので合計に入れていません。' }));
+  return box;
 }
 
 /** 記録から見た実際の消費（食事の記録と体重の変化から逆算） */
