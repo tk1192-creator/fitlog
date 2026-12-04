@@ -40,6 +40,24 @@ export function mealDailyTotals(meals) {
   return [...map.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
 }
 
+/**
+ * 直近 days 日（今日を含む）のうち食事を記録した日について、朝・昼・夕・間食の 1 日平均 kcal（純粋関数）
+ * @returns {{days, total, avg: {breakfast, lunch, dinner, snack}, top}}  top：いちばん多い食事（記録がなければ null）
+ */
+export function mealSlotAverages(meals, today, days = 7) {
+  const d0 = new Date(`${today}T00:00:00`);
+  d0.setDate(d0.getDate() - (days - 1));
+  const from = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`;
+  const recent = mealDailyTotals((meals || []).filter((m) => m.date >= from && m.date <= today));
+  const n = recent.length;
+  const avg = { breakfast: 0, lunch: 0, dinner: 0, snack: 0 };
+  for (const d of recent) for (const k of Object.keys(avg)) avg[k] += d.bySlot[k];
+  for (const k of Object.keys(avg)) avg[k] = n ? Math.round(avg[k] / n) : 0;
+  const total = Object.values(avg).reduce((a, b) => a + b, 0);
+  const top = total ? Object.keys(avg).reduce((a, b) => (avg[b] > avg[a] ? b : a)) : null;
+  return { days: n, total, avg, top };
+}
+
 export const DEFAULT_ACTIVITIES = ['ダンス', 'ヨガ', 'ストレッチ', '水泳', 'ウォーキング'];
 export const DEFAULT_EXERCISES = ['ベンチプレス', 'スクワット', 'デッドリフト', 'ラットプルダウン', 'ショルダープレス'];
 
