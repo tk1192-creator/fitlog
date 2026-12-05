@@ -91,6 +91,7 @@ export function defaultData() {
       recordTypes: { strength: true, jog: true, activity: false },
       activityNames: [...DEFAULT_ACTIVITIES],
       // 英語の学習（v2.21.0）。recordTypes に入れると v2.20.0 以前の normalize で消えるため、別のキーにする
+      gcalLink: false, // 運動の予定に「Google カレンダーに追加」を出す（v2.22.0。人ごと）
       english: { enabled: false, examName: DEFAULT_EXAM_NAME, examDate: null, targetHours: null, hoursBefore: 0, materials: [] },
     },
     exercises: [...DEFAULT_EXERCISES],
@@ -202,6 +203,7 @@ export function normalize(obj) {
     activityNames: Array.isArray(s.activityNames)
       ? [...new Set(s.activityNames.map(str).map((x) => x.trim().slice(0, 20)).filter(Boolean))].slice(0, 20)
       : [...DEFAULT_ACTIVITIES],
+    gcalLink: Boolean(s.gcalLink),
     english: normalizeEnglish(s.english),
   };
 

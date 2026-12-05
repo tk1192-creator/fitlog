@@ -69,6 +69,19 @@ export function familyCard(app) {
   return card;
 }
 
+/** ホームの上の「家族からメッセージがあります」（新着があるときだけ。v2.22.0） */
+export function familyNotice(app) {
+  const n = familyConfig() ? unread() : 0;
+  if (!n) return null;
+  return h('button', {
+    type: 'button', class: 'family-notice', 'aria-label': `家族からのメッセージ ${n} 件を読む`,
+    onclick: () => { openFamilySheet(app); app.render(); },
+  },
+  h('span', { class: 'fn-icon', 'aria-hidden': 'true', text: '💬' }),
+  h('span', { class: 'fn-text', text: `家族からメッセージがあります（${n} 件）` }),
+  h('span', { class: 'fn-go', 'aria-hidden': 'true', text: '読む ›' }));
+}
+
 export function openFamilySheet(app) {
   state.open = true;
   state.nav = app.navCount;

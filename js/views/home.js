@@ -5,7 +5,7 @@ import { fmtDateShort, h } from '../ui.js';
 import { goalCards, signed } from './home-goal.js';
 import { reviewCard } from './home-review.js';
 import { todayCard } from './home-today.js';
-import { familyCard } from './home-family.js';
+import { familyCard, familyNotice } from './home-family.js';
 import { mealsCard } from './home-meals.js';
 import { checkupCard } from './home-checkup.js';
 import { englishCard } from './home-english.js';
@@ -48,6 +48,10 @@ function safetyCards(app) {
 
 export function render(root, app) {
   root.append(...safetyCards(app));
+  // 家族のカードは一番下（v2.22.0）。先に作るのは、一覧を開いたときに既読にしてから上のお知らせを判定するため
+  const family = familyCard(app);
+  const notice = familyNotice(app);
+  if (notice) root.append(notice);
   const { weights } = app.data;
   const { heightCm } = app.data.settings;
   const latest = latestWeight(weights);
@@ -63,6 +67,7 @@ export function render(root, app) {
       quickAdd(app),
       englishCard(app),
       tasksCard(),
+      ...[].concat(family || []),
       h('p', { class: 'card-note center', text: '動作を試すときは、設定画面の「危険な操作」からサンプルデータを生成できます。' }),
     );
     return;
@@ -89,8 +94,6 @@ export function render(root, app) {
   if (strip) root.append(strip);
   root.append(quickAdd(app));
   root.append(linksCard(app));
-  const family = familyCard(app);
-  if (family) root.append(...[].concat(family));
   const today = todayCard(app);
   if (today) root.append(today);
   root.append(mealsCard(app));
@@ -102,6 +105,7 @@ export function render(root, app) {
   const english = englishCard(app);
   if (english) root.append(english);
   root.append(...goalCards(app, latest));
+  if (family) root.append(...[].concat(family));
 }
 
 /* ---------- 今日のカロリーの帯（v2.17.0）：目標に対する今日の摂取と、直近 7 日の達成 ---------- */

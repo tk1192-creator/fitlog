@@ -5,7 +5,7 @@ import {
 } from '../calc.js';
 import { field, fmtDateLong, h, toast } from '../ui.js';
 import { newId } from '../storage.js';
-import { PLAN_KINDS, PLAN_KIND_LABEL, habitsDoneOn, planDone, planTitle, plansOn } from '../plans.js';
+import { PLAN_KINDS, PLAN_KIND_LABEL, googleCalendarUrl, habitsDoneOn, planDone, planTitle, plansOn } from '../plans.js';
 import { TASK_STATUS_LABEL, loadTasks, tasksByDue } from './home-tasks.js';
 import { strengthText } from './records.js';
 import { STUDY_KIND_LABEL, englishEnabled, englishShown } from '../english.js';
@@ -277,6 +277,10 @@ function planSection(app, date, today) {
           h('span', { class: 'day-kind', text: `${p.time ? `${p.time}　` : ''}${planTitle(p)}` }),
           h('span', { class: 'day-detail', text: `${PLAN_KIND_LABEL[p.kind]}・${label}${p.memo ? `　${p.memo}` : ''}` }),
         ),
+        app.data.settings.gcalLink && date >= today ? h('a', {
+          class: 'plan-gcal', href: googleCalendarUrl(p), target: '_blank', rel: 'noopener noreferrer',
+          'aria-label': `予定「${planTitle(p)}」を Google カレンダーに追加`,
+        }, h('span', { 'aria-hidden': 'true', text: '📅' }), h('small', { text: 'Google' })) : null,
         h('button', {
           type: 'button', class: 'plan-del', 'aria-label': `予定「${planTitle(p)}」を消す`, text: '×',
           onclick: () => { app.update((d) => { d.plans = d.plans.filter((x) => x.id !== p.id); }); toast('予定を消しました'); },

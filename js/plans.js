@@ -16,6 +16,28 @@ export function planTitle(p) {
   return p.title || PLAN_KIND_LABEL[p.kind] || '運動';
 }
 
+/**
+ * 予定を Google カレンダーに追加する画面の URL（v2.22.0）。時刻ありは 1 時間の予定、なしは終日。
+ * shortcut: Google の公式仕様書がない形式（action=TEMPLATE）。動かなくなったら .ics の書き出しに切り替える
+ */
+export function googleCalendarUrl(p) {
+  const ymd = (d) => d.replace(/-/g, '');
+  const pad = (n) => String(n).padStart(2, '0');
+  let dates;
+  if (p.time) {
+    const [hh, mm] = p.time.split(':').map(Number);
+    const end = hh * 60 + mm + 60;
+    const endDay = end >= 1440 ? addDays(p.date, 1) : p.date;
+    dates = `${ymd(p.date)}T${pad(hh)}${pad(mm)}00/${ymd(endDay)}T${pad(Math.floor((end % 1440) / 60))}${pad(end % 60)}00`;
+  } else {
+    dates = `${ymd(p.date)}/${ymd(addDays(p.date, 1))}`;
+  }
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: planTitle(p), dates, details: `STRIDE の運動の予定（${PLAN_KIND_LABEL[p.kind] || '運動'}）${p.memo ? `
+${p.memo}` : ''}` });
+  if (p.time) q.set('ctz', 'Asia/Tokyo');
+  return `https://calendar.google.com/calendar/render?${q}`;
+}
+
 /** 予定どおりにできたか（その日に、予定の種類の記録があるか。「その他」は筋トレかジョギングのどちらか） */
 export function planDone(p, data) {
   const has = (list) => (list || []).some((r) => r.date === p.date);
