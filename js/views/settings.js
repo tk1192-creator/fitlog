@@ -1,6 +1,7 @@
 // 設定画面: プロフィール・目標、種目、データの入出力、危険な操作
 import { ACTIVITY_LEVELS, daysBetween, todayStr } from '../calc.js';
 import { EIKEN_URL } from '../english.js';
+import { CLIENT_ID_RE, gisReady, loadGis, requestToken, upcomingEvents } from '../google.js';
 import { LINK_MAX, defaultData, exportCSV, exportJSON, newId, normalize, normalizeLinks } from '../storage.js';
 import { REST_SCOPES, restAlertSettings } from '../plans.js';
 import { MODEL as AI_MODEL, aiKey, setAiKey } from '../ai.js';
@@ -160,6 +161,46 @@ function gcalCard(app) {
     h('h2', { class: 'card-title', text: 'Google カレンダー' }),
     h('p', { class: 'card-note', text: 'オンにすると、カレンダー画面の運動の予定（今日以降）の横に「📅 Google」ボタンが出ます。押すと Google カレンダーの予定作成の画面が開くので、内容を確かめて保存してください。STRIDE から Google の予定を読むことはありません。この設定は人ごとです。' }),
     h('label', { class: 'check-row' }, on, h('span', { text: '運動の予定を Google カレンダーに追加できるようにする' })),
+    googleLinkTest(),
+  );
+}
+
+const GOOGLE_ID_KEY = 'stride.google.clientId'; // クライアント ID（秘密ではない）。この端末だけに置く
+
+/** Google と連携できるかの試験（v2.23.0）。iPhone のホーム画面アプリでサインインが動くかを確かめる */
+function googleLinkTest() {
+  const saved = localStorage.getItem(GOOGLE_ID_KEY) || '';
+  const id = h('input', { type: 'text', value: saved, placeholder: '〜.apps.googleusercontent.com', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+  const result = h('p', { class: 'card-note', role: 'status' });
+  const save = h('button', { type: 'button', class: 'btn', text: 'クライアント ID を保存' });
+  const tryBtn = h('button', { type: 'button', class: 'btn btn-primary btn-block', text: 'Google と連携してみる（試験）', disabled: true });
+  const prepare = (cid) => {
+    if (!CLIENT_ID_RE.test(cid)) return;
+    result.textContent = 'Google のサインインの部品を読み込んでいます…';
+    loadGis().then(() => { tryBtn.disabled = false; result.textContent = '準備ができました。ボタンを押してください。'; })
+      .catch((e) => { result.textContent = `⚠ ${e.message}`; });
+  };
+  save.addEventListener('click', () => {
+    const v = id.value.trim();
+    if (!CLIENT_ID_RE.test(v)) return toast('クライアント ID の形が違います（〜.apps.googleusercontent.com）');
+    localStorage.setItem(GOOGLE_ID_KEY, v);
+    toast('クライアント ID をこの端末に保存しました');
+    prepare(v);
+  });
+  tryBtn.addEventListener('click', () => {
+    if (!gisReady()) return;
+    const mode = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches ? 'ホーム画面アプリ' : 'ブラウザ';
+    result.textContent = `サインインの画面を開いています…（${mode}）`;
+    requestToken(localStorage.getItem(GOOGLE_ID_KEY))
+      .then(() => upcomingEvents(5))
+      .then((items) => { result.textContent = `✅ 連携できました（${mode}）。今後の予定を ${items.length} 件読めました（試験のため件名は表示しません）。`; })
+      .catch((e) => { result.textContent = `⚠ ${e.message}（${mode}）`; });
+  });
+  prepare(saved);
+  return h('div', {},
+    h('h3', { class: 'notify-title', text: 'Google と連携（試験中）' }),
+    h('p', { class: 'card-note', text: 'Google Cloud で作ったクライアント ID を入れて、サインインできるかを試します。クライアント ID はこの端末だけに保存し、Google から受け取った鍵は保存しません（アプリを閉じると消えます）。' }),
+    field('クライアント ID', id), save, tryBtn, result,
   );
 }
 
