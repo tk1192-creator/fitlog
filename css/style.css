@@ -966,3 +966,13 @@ textarea { width: 100%; min-height: 52px; padding: 10px 14px; border: 1px solid 
 .eng-bar { display: flex; align-items: flex-end; width: 100%; max-width: 26px; height: 56px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
 .eng-bar i { display: block; width: 100%; background: linear-gradient(180deg, #38bdf8, #0284c7); border-radius: 6px; }
 .eng-min { min-height: 1em; font-family: var(--font-num); }
+
+/* 家族の新着のお知らせ（v2.22.0）。ホームの上に、新着があるときだけ出す */
+.family-notice { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 12px; padding: 12px 14px; border: 0; border-radius: 14px; background: var(--btn-grad); color: #fff; font: inherit; font-weight: 700; text-align: left; cursor: pointer; box-shadow: 0 6px 18px rgba(37, 99, 235, 0.28); }
+.family-notice .fn-icon { font-size: 20px; }
+.family-notice .fn-text { flex: 1; }
+.family-notice .fn-go { font-size: 13px; opacity: 0.9; white-space: nowrap; }
+
+/* 予定を Google カレンダーに追加（v2.22.0） */
+.plan-gcal { flex: none; display: grid; place-items: center; width: 52px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text-secondary); text-decoration: none; font-size: 16px; line-height: 1.1; }
+.plan-gcal small { font-size: 10px; }

@@ -1,5 +1,5 @@
 import { test, eq } from './harness.js';
-import { habitStreak, notifyStatusOf, planDone, plansOn, restAlertDue, restDays, restMessage } from '../js/plans.js';
+import { googleCalendarUrl, habitStreak, notifyStatusOf, planDone, plansOn, restAlertDue, restDays, restMessage } from '../js/plans.js';
 import { defaultData, normalize } from '../js/storage.js';
 
 const S = (id, date) => ({ id, date, exercise: 'ベンチプレス', weightKg: 50, reps: 10, sets: 3, memo: '' });
@@ -179,4 +179,14 @@ test('食事: 直近 7 日の朝・昼・夕・間食の 1 日平均と、いち
   const a = mealSlotAverages(meals, '2026-12-04');
   eq([a.days, a.avg.dinner, a.avg.breakfast, a.avg.snack, a.avg.lunch, a.top, a.total], [2, 800, 150, 100, 0, 'dinner', 1050]);
   eq(mealSlotAverages([], '2026-12-04'), { days: 0, total: 0, avg: { breakfast: 0, lunch: 0, dinner: 0, snack: 0 }, top: null });
+});
+
+/* ---------- Google カレンダーに追加（v2.22.0） ---------- */
+test('Google カレンダー: 時刻ありは 1 時間（日をまたぐ）、なしは終日', () => {
+  const q = (p) => new URL(googleCalendarUrl(p)).searchParams;
+  const a = q({ date: '2026-12-10', time: '19:30', kind: 'strength', title: 'ジム', memo: '' });
+  eq([a.get('action'), a.get('text'), a.get('dates'), a.get('ctz')], ['TEMPLATE', 'ジム', '20261210T193000/20261210T203000', 'Asia/Tokyo']);
+  eq(q({ date: '2026-12-31', time: '23:30', kind: 'jog', title: '', memo: '' }).get('dates'), '20261231T233000/20270101T003000');
+  const c = q({ date: '2026-12-31', time: '', kind: 'other', title: '', memo: 'メモ' });
+  eq([c.get('dates'), c.get('ctz'), c.get('text'), c.get('details')], ['20261231/20270101', null, 'どの運動でも', 'STRIDE の運動の予定（どの運動でも）\nメモ']);
 });

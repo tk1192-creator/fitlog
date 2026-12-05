@@ -27,7 +27,7 @@ export function render(root, app, params = {}) {
   const ai = aiCard(app);
   if (params.focus === 'ai') requestAnimationFrame(() => ai.scrollIntoView({ block: 'start' }));
   if (params.focus === 'english') requestAnimationFrame(() => document.getElementById('english')?.scrollIntoView({ block: 'start' }));
-  root.append(cloudCard(app), familySettingsCard(app), recordTypeCard(app), englishSettingsCard(app), checkupSettingsCard(app), ai, links, habitCard(app), shareCard(app), profileCard(app), exerciseCard(app), lockCard(app), dataCard(app), taskDataCard(app), dangerCard(app), aboutCard());
+  root.append(cloudCard(app), familySettingsCard(app), recordTypeCard(app), englishSettingsCard(app), gcalCard(app), checkupSettingsCard(app), ai, links, habitCard(app), shareCard(app), profileCard(app), exerciseCard(app), lockCard(app), dataCard(app), taskDataCard(app), dangerCard(app), aboutCard());
 }
 
 /* ---------- 次の健診までの目標（v2.20.0） ---------- */
@@ -145,6 +145,21 @@ function recordTypeCard(app) {
       onclick: () => { app.update((d) => { d.settings.activityNames = d.settings.activityNames.filter((x) => x !== n); }); toast(`「${n}」を候補から外しました`); },
     }))),
     add,
+  );
+}
+
+/* ---------- Google カレンダー（v2.22.0） ---------- */
+
+function gcalCard(app) {
+  const on = h('input', { type: 'checkbox', checked: app.data.settings.gcalLink });
+  on.addEventListener('change', () => {
+    app.update((d) => { d.settings.gcalLink = on.checked; });
+    toast(on.checked ? 'カレンダーの運動の予定に「Google」ボタンを出します' : '「Google」ボタンを隠しました');
+  });
+  return h('section', { class: 'card', id: 'gcal' },
+    h('h2', { class: 'card-title', text: 'Google カレンダー' }),
+    h('p', { class: 'card-note', text: 'オンにすると、カレンダー画面の運動の予定（今日以降）の横に「📅 Google」ボタンが出ます。押すと Google カレンダーの予定作成の画面が開くので、内容を確かめて保存してください。STRIDE から Google の予定を読むことはありません。この設定は人ごとです。' }),
+    h('label', { class: 'check-row' }, on, h('span', { text: '運動の予定を Google カレンダーに追加できるようにする' })),
   );
 }
 
