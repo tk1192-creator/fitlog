@@ -9,6 +9,8 @@ import { PLAN_KINDS, PLAN_KIND_LABEL, googleCalendarUrl, habitsDoneOn, planDone,
 import { TASK_STATUS_LABEL, loadTasks, tasksByDue } from './home-tasks.js';
 import { strengthText } from './records.js';
 import { STUDY_KIND_LABEL, englishEnabled, englishShown } from '../english.js';
+import { eventBody, eventsOn, googleOn, insertEvent, signedIn, toEventId } from '../google.js';
+import { addedPlans, ensureMonth, googleDaySection } from './google-ui.js';
 
 const WD = ['月', '火', '水', '木', '金', '土', '日'];
 
@@ -33,6 +35,8 @@ export function render(root, app, params = {}) {
   }
   if (!state.month) state.month = today.slice(0, 7);
   if (!state.selected) state.selected = today;
+  const gOn = googleOn();
+  if (gOn) ensureMonth(app, state.month);
 
   const goal = app.data.settings.weeklyGoalDays;
   const days = exerciseDays(app.data);
@@ -127,10 +131,12 @@ export function render(root, app, params = {}) {
       const pl = plansOn(app.data, d);
       const plOpen = pl.filter((p) => !planDone(p, app.data)); // まだ記録していない予定
       const late = tk.length > 0 && d < today; // 期限切れ
+      const gev = gOn && signedIn() ? eventsOn(d).length : 0; // Google の予定（読み込み済みの分）
       const what = ([s ? '筋トレ' : null, j ? 'ジョギング' : null, a ? 'ダンス・その他' : null].filter(Boolean).join('と') || '運動なし')
         + (en ? '、英語' : '') + (ex ? `、${eng.examName}の試験日` : '')
         + (pl.length ? `、運動の予定 ${pl.length} 件` : '')
-        + (tk.length ? `、タスクの期限 ${tk.length} 件${late ? '（期限切れ）' : ''}` : '');
+        + (tk.length ? `、タスクの期限 ${tk.length} 件${late ? '（期限切れ）' : ''}` : '')
+        + (gev ? `、Google の予定 ${gev} 件` : '');
       row.append(h('button', {
         type: 'button', class: cls.join(' '), role: 'gridcell',
         'aria-label': `${fmtDateLong(d)} ${what}`, 'aria-selected': String(d === state.selected),
@@ -145,6 +151,7 @@ export function render(root, app, params = {}) {
         ex ? h('i', { class: 'mark mark-exam' }) : null,
         plOpen.length ? h('i', { class: `mark mark-plan${d < today ? ' missed' : ''}` }) : null,
         tk.length ? h('i', { class: `mark mark-task${late ? ' late' : ''}` }) : null,
+        gev ? h('i', { class: 'mark mark-google' }) : null,
       )));
     }
     const futureWeek = wk > today; // まだ来ていない週は日数を出さない
@@ -164,6 +171,7 @@ export function render(root, app, params = {}) {
     examDate ? h('span', {}, h('i', { class: 'mark mark-exam' }), ' 試験日') : null,
     h('span', {}, h('i', { class: 'mark mark-plan' }), ' 運動の予定'),
     taskMap.size ? h('span', {}, h('i', { class: 'mark mark-task' }), ' タスクの期限') : null,
+    gOn && signedIn() ? h('span', {}, h('i', { class: 'mark mark-google' }), ' Google の予定') : null,
     h('span', {}, h('span', { class: 'wk-badge small', text: 'n' }), ` 週の目標（${goal} 日）達成`),
   ));
   root.append(card);
@@ -231,6 +239,8 @@ function dayDetail(app, date, today, tasks) {
   else card.append(h('p', { class: 'empty', text: date > today ? 'まだ先の日付です。' : 'この日の記録はありません。' }));
 
   card.append(planSection(app, date, today));
+  const gsec = googleDaySection(app, date);
+  if (gsec) card.append(gsec);
   const habits = habitSection(app, date, today);
   if (habits) card.append(habits);
 
@@ -277,7 +287,19 @@ function planSection(app, date, today) {
           h('span', { class: 'day-kind', text: `${p.time ? `${p.time}　` : ''}${planTitle(p)}` }),
           h('span', { class: 'day-detail', text: `${PLAN_KIND_LABEL[p.kind]}・${label}${p.memo ? `　${p.memo}` : ''}` }),
         ),
-        app.data.settings.gcalLink && date >= today ? h('a', {
+        googleOn() && signedIn() && date >= today ? h('button', {
+          type: 'button', class: 'plan-gcal', disabled: addedPlans.has(p.id),
+          'aria-label': addedPlans.has(p.id) ? `予定「${planTitle(p)}」は Google カレンダーに登録済み` : `予定「${planTitle(p)}」を Google カレンダーに登録`,
+          onclick: (e) => {
+            e.currentTarget.disabled = true;
+            const body = eventBody({ title: planTitle(p), date: p.date, time: p.time, description: `STRIDE の運動の予定（${PLAN_KIND_LABEL[p.kind] || '運動'}）${p.memo ? `
+${p.memo}` : ''}` });
+            insertEvent(body, toEventId('stridep', p.id)) // 予定ごとに同じ ID：二度押しても二重にならない
+              .then((r) => { addedPlans.add(p.id); toast(r === 'exists' ? 'この予定は Google カレンダーに登録済みです' : 'Google カレンダーに登録しました'); app.render(); })
+              .catch((err) => toast(`⚠ ${err.message}`));
+          },
+        }, h('span', { 'aria-hidden': 'true', text: addedPlans.has(p.id) ? '✅' : '📅' }), h('small', { text: addedPlans.has(p.id) ? '登録済み' : 'Google' }))
+        : app.data.settings.gcalLink && date >= today ? h('a', {
           class: 'plan-gcal', href: googleCalendarUrl(p), target: '_blank', rel: 'noopener noreferrer',
           'aria-label': `予定「${planTitle(p)}」を Google カレンダーに追加`,
         }, h('span', { 'aria-hidden': 'true', text: '📅' }), h('small', { text: 'Google' })) : null,

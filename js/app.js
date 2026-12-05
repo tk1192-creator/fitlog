@@ -11,6 +11,7 @@ import * as cloud from './cloud.js';
 import * as family from './family.js';
 import { openFamilySheet } from './views/home-family.js';
 import { purgeOldPhotos } from './photos.js';
+import { googleOn, loadGis, scheduleWrite } from './google.js';
 
 const VIEWS = { home, records, charts, calendar, settings };
 const TITLES = { home: 'ホーム', records: '記録', charts: 'グラフ', calendar: 'カレンダー', settings: '設定' };
@@ -33,6 +34,7 @@ const app = {
     if (!save(this.data)) toast('保存に失敗しました。空き容量を確認してください');
     cloud.markLocalChange();
     this.render();
+    scheduleWrite(this); // Google カレンダーへの記録の書き込み（サインイン中で、設定がオンのときだけ）
   },
 
   /** データ全体を置き換える（インポート・サンプル生成・全削除） */
@@ -49,6 +51,7 @@ const app = {
     save(this.data);
     if (isEditing()) this.renderLater = true; // 入力が終わってから描き直す
     else this.render();
+    scheduleWrite(this);
   },
 
   /** タブを切り替える。params はその画面に渡す指定（例: {type: 'jog'}） */
@@ -127,6 +130,8 @@ if (syncEl) {
 const initialTab = location.hash.slice(1);
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 app.navigate(VIEWS[initialTab] ? initialTab : 'home');
+// Google のサインインの部品は先に読んでおく（ボタンを押した瞬間にポップアップを開く必要があるため）
+if (googleOn()) loadGis().catch(() => {});
 if (initialTab === 'family') {
   openFamilySheet(app);
   app.render();

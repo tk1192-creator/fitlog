@@ -10,6 +10,7 @@ import { mealsCard } from './home-meals.js';
 import { checkupCard } from './home-checkup.js';
 import { englishCard } from './home-english.js';
 import { tasksCard } from './home-tasks.js';
+import { homeGoogleCard } from './google-ui.js';
 import { getConfig as cloudConfig } from '../cloud.js';
 
 /** iPhone・iPad の Safari で開いているか（ホーム画面のアプリではない） */
@@ -67,6 +68,7 @@ export function render(root, app) {
       quickAdd(app),
       englishCard(app),
       tasksCard(),
+      ...[].concat(homeGoogleCard(app) || []),
       ...[].concat(family || []),
       h('p', { class: 'card-note center', text: '動作を試すときは、設定画面の「危険な操作」からサンプルデータを生成できます。' }),
     );
@@ -105,6 +107,8 @@ export function render(root, app) {
   const english = englishCard(app);
   if (english) root.append(english);
   root.append(...goalCards(app, latest));
+  const gcal = homeGoogleCard(app); // 今日と明日の Google の予定（v2.24.0。家族カードの上）
+  if (gcal) root.append(gcal);
   if (family) root.append(...[].concat(family));
 }
 

@@ -10,5 +10,6 @@ import './plans.test.js';
 import './sw.test.js';
 import './family.test.js';
 import './english.test.js';
+import './google.test.js';
 
 report();
