@@ -92,6 +92,7 @@ export function defaultData() {
       activityNames: [...DEFAULT_ACTIVITIES],
       // 英語の学習（v2.21.0）。recordTypes に入れると v2.20.0 以前の normalize で消えるため、別のキーにする
       gcalLink: false, // 運動の予定に「Google カレンダーに追加」を出す（v2.22.0。人ごと）
+      gcal: { autoWrite: false, items: {}, calendarId: null }, // 記録を STRIDE カレンダーに書く（v2.24.0。items は書かない項目だけ false）
       english: { enabled: false, examName: DEFAULT_EXAM_NAME, examDate: null, targetHours: null, hoursBefore: 0, materials: [] },
     },
     exercises: [...DEFAULT_EXERCISES],
@@ -204,6 +205,11 @@ export function normalize(obj) {
       ? [...new Set(s.activityNames.map(str).map((x) => x.trim().slice(0, 20)).filter(Boolean))].slice(0, 20)
       : [...DEFAULT_ACTIVITIES],
     gcalLink: Boolean(s.gcalLink),
+    gcal: {
+      autoWrite: Boolean(s.gcal && s.gcal.autoWrite),
+      items: Object.fromEntries(Object.entries((s.gcal && typeof s.gcal.items === 'object' && s.gcal.items) || {}).filter(([, v]) => v === false)),
+      calendarId: s.gcal && typeof s.gcal.calendarId === 'string' && s.gcal.calendarId ? s.gcal.calendarId : null,
+    },
     english: normalizeEnglish(s.english),
   };
 

@@ -687,6 +687,7 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 /* カレンダーのタスクの期限（v2.6.0） */
 .mark-task { background: var(--text-secondary); border-radius: 3px; }
 .mark-task.late { background: var(--danger); }
+.mark-google { background: #4285f4; border-radius: 1px; transform: rotate(45deg) scale(.8); }
 .day-sub { margin: 14px 0 6px; font-size: 14px; color: var(--text-secondary); }
 .day-task { border-left-color: var(--text-secondary); }
 .day-task.late { border-left-color: var(--danger); }
@@ -976,3 +977,8 @@ textarea { width: 100%; min-height: 52px; padding: 10px 14px; border: 1px solid 
 /* 予定を Google カレンダーに追加（v2.22.0） */
 .plan-gcal { flex: none; display: grid; place-items: center; width: 52px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text-secondary); text-decoration: none; font-size: 16px; line-height: 1.1; }
 .plan-gcal small { font-size: 10px; }
+button.plan-gcal { font: inherit; font-size: 16px; cursor: pointer; }
+button.plan-gcal:disabled { opacity: .5; }
+.day-gcal { border-left: 3px solid #4285f4; }
+.gcal-add { margin-top: 8px; }
+.gcal-add summary { cursor: pointer; color: var(--accent, #2563eb); padding: 6px 0; }

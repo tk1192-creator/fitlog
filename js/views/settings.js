@@ -1,7 +1,8 @@
 // 設定画面: プロフィール・目標、種目、データの入出力、危険な操作
 import { ACTIVITY_LEVELS, daysBetween, todayStr } from '../calc.js';
 import { EIKEN_URL } from '../english.js';
-import { CLIENT_ID_RE, gisReady, loadGis, requestToken, upcomingEvents } from '../google.js';
+import { CLIENT_ID_RE, GCAL_ITEMS, WRITE_DAYS, clientId, googleOn, loadGis, setClientId, signOut, signedIn, writeRecent } from '../google.js';
+import { connectButton } from './google-ui.js';
 import { LINK_MAX, defaultData, exportCSV, exportJSON, newId, normalize, normalizeLinks } from '../storage.js';
 import { REST_SCOPES, restAlertSettings } from '../plans.js';
 import { MODEL as AI_MODEL, aiKey, setAiKey } from '../ai.js';
@@ -149,7 +150,7 @@ function recordTypeCard(app) {
   );
 }
 
-/* ---------- Google カレンダー（v2.22.0） ---------- */
+/* ---------- Google カレンダー（v2.22.0 予定のボタン、v2.24.0 連携。docs/design-gcal.md） ---------- */
 
 function gcalCard(app) {
   const on = h('input', { type: 'checkbox', checked: app.data.settings.gcalLink });
@@ -159,49 +160,77 @@ function gcalCard(app) {
   });
   return h('section', { class: 'card', id: 'gcal' },
     h('h2', { class: 'card-title', text: 'Google カレンダー' }),
-    h('p', { class: 'card-note', text: 'オンにすると、カレンダー画面の運動の予定（今日以降）の横に「📅 Google」ボタンが出ます。押すと Google カレンダーの予定作成の画面が開くので、内容を確かめて保存してください。STRIDE から Google の予定を読むことはありません。この設定は人ごとです。' }),
+    h('p', { class: 'card-note', text: 'オンにすると、カレンダー画面の運動の予定（今日以降）の横に「📅 Google」ボタンが出ます。押すと Google カレンダーの予定作成の画面が開くので、内容を確かめて保存してください（下の連携でサインイン中は、押すとそのまま登録します）。この設定は人ごとです。' }),
     h('label', { class: 'check-row' }, on, h('span', { text: '運動の予定を Google カレンダーに追加できるようにする' })),
-    googleLinkTest(),
+    googleLinkSettings(app),
   );
 }
 
-const GOOGLE_ID_KEY = 'stride.google.clientId'; // クライアント ID（秘密ではない）。この端末だけに置く
-
-/** Google と連携できるかの試験（v2.23.0）。iPhone のホーム画面アプリでサインインが動くかを確かめる */
-function googleLinkTest() {
-  const saved = localStorage.getItem(GOOGLE_ID_KEY) || '';
-  const id = h('input', { type: 'text', value: saved, placeholder: '〜.apps.googleusercontent.com', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
-  const result = h('p', { class: 'card-note', role: 'status' });
+/** Google カレンダーと連携（予定を見る・登録する・記録を書き込む）。クライアント ID はこの端末だけに保存 */
+function googleLinkSettings(app) {
+  const id = h('input', { type: 'text', value: clientId(), placeholder: '〜.apps.googleusercontent.com', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
   const save = h('button', { type: 'button', class: 'btn', text: 'クライアント ID を保存' });
-  const tryBtn = h('button', { type: 'button', class: 'btn btn-primary btn-block', text: 'Google と連携してみる（試験）', disabled: true });
-  const prepare = (cid) => {
-    if (!CLIENT_ID_RE.test(cid)) return;
-    result.textContent = 'Google のサインインの部品を読み込んでいます…';
-    loadGis().then(() => { tryBtn.disabled = false; result.textContent = '準備ができました。ボタンを押してください。'; })
-      .catch((e) => { result.textContent = `⚠ ${e.message}`; });
-  };
   save.addEventListener('click', () => {
     const v = id.value.trim();
     if (!CLIENT_ID_RE.test(v)) return toast('クライアント ID の形が違います（〜.apps.googleusercontent.com）');
-    localStorage.setItem(GOOGLE_ID_KEY, v);
+    setClientId(v);
+    loadGis().catch((e) => toast(`⚠ ${e.message}`));
     toast('クライアント ID をこの端末に保存しました');
-    prepare(v);
+    app.render();
   });
-  tryBtn.addEventListener('click', () => {
-    if (!gisReady()) return;
-    const mode = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches ? 'ホーム画面アプリ' : 'ブラウザ';
-    result.textContent = `サインインの画面を開いています…（${mode}）`;
-    requestToken(localStorage.getItem(GOOGLE_ID_KEY))
-      .then(() => upcomingEvents(5))
-      .then((items) => { result.textContent = `✅ 連携できました（${mode}）。今後の予定を ${items.length} 件読めました（試験のため件名は表示しません）。`; })
-      .catch((e) => { result.textContent = `⚠ ${e.message}（${mode}）`; });
-  });
-  prepare(saved);
-  return h('div', {},
-    h('h3', { class: 'notify-title', text: 'Google と連携（試験中）' }),
-    h('p', { class: 'card-note', text: 'Google Cloud で作ったクライアント ID を入れて、サインインできるかを試します。クライアント ID はこの端末だけに保存し、Google から受け取った鍵は保存しません（アプリを閉じると消えます）。' }),
-    field('クライアント ID', id), save, tryBtn, result,
+  const box = h('div', {},
+    h('h3', { class: 'notify-title', text: 'Google カレンダーと連携' }),
+    h('p', { class: 'card-note', text: 'Google Cloud で作ったクライアント ID を入れると、この端末で Google の予定を見たり、予定を登録したり、記録を Google カレンダーに書き込んだりできます。クライアント ID はこの端末だけに保存します（同期しないので、ほかの人の端末には出ません）。Google の予定と、Google から受け取った鍵は保存しません（アプリを閉じると消えます）。' }),
+    field('クライアント ID', id), save,
   );
+  if (!googleOn()) return box;
+
+  const off = h('button', { type: 'button', class: 'btn btn-sm', text: 'この端末で連携をやめる' });
+  off.addEventListener('click', async () => {
+    if (!await confirmDialog('この端末のクライアント ID を消して、Google 連携の表示をやめます（Google カレンダーに書いた予定は消えません）。', { title: 'Google 連携をやめる', okText: 'やめる', danger: true })) return;
+    setClientId('');
+    signOut();
+    app.render();
+  });
+  box.append(h('p', { class: 'card-note', role: 'status', text: signedIn() ? '✅ Google と連携中です（約 1 時間でサインインが切れます）' : 'まだサインインしていません' }));
+  if (!signedIn()) box.append(connectButton(app, 'Google にサインインする'));
+
+  const g = app.data.settings.gcal;
+  const auto = h('input', { type: 'checkbox', checked: g.autoWrite });
+  auto.addEventListener('change', () => {
+    app.update((d) => { d.settings.gcal = { ...d.settings.gcal, autoWrite: auto.checked }; });
+    toast(auto.checked ? '記録を Google カレンダー（STRIDE）に書き込みます' : '記録の書き込みを止めました（書いた予定は Google に残ります）');
+    if (auto.checked && signedIn()) writeNow(app, false);
+  });
+  box.append(
+    h('h3', { class: 'notify-title', text: '記録を Google カレンダーに書き込む' }),
+    h('p', { class: 'card-note', text: `記録を 1 日 1 件の終日の予定にまとめて、Google の「STRIDE」カレンダー（初回に作ります）に書き込みます。サインイン中に記録すると数秒後に、サインインしたときは直近 ${WRITE_DAYS} 日分を書きます。STRIDE で直すと書き直し、その日の記録が無くなると消します。体重や食事も Google アカウントに保存されます（STRIDE カレンダーを共有しなければ見えるのは自分だけ）。` }),
+    h('label', { class: 'check-row' }, auto, h('span', { text: '記録を Google カレンダーに書き込む' })),
+  );
+  if (g.autoWrite) {
+    box.append(h('p', { class: 'card-note', text: '書き込む項目：' }), ...GCAL_ITEMS.map(([k, label]) => {
+      const c = h('input', { type: 'checkbox', checked: g.items[k] !== false });
+      c.addEventListener('change', () => {
+        app.update((d) => {
+          const items = { ...d.settings.gcal.items };
+          if (c.checked) delete items[k]; else items[k] = false;
+          d.settings.gcal = { ...d.settings.gcal, items };
+        });
+      });
+      return h('label', { class: 'check-row' }, c, h('span', { text: label }));
+    }));
+    if (signedIn()) {
+      box.append(h('button', { type: 'button', class: 'btn btn-block', text: `直近 ${WRITE_DAYS} 日を書き直す`, onclick: () => writeNow(app, true) }));
+    }
+  }
+  box.append(off);
+  return box;
+}
+
+function writeNow(app, force) {
+  writeRecent(app, { force })
+    .then((n) => toast(n ? `Google カレンダー（STRIDE）に ${n} 日分を書き込みました` : '書き込む記録はありませんでした'))
+    .catch((e) => toast(`⚠ Google に書き込めませんでした：${e.message}`));
 }
 
 /* ---------- 英語の学習（v2.21.0。docs/design-english.md） ---------- */
