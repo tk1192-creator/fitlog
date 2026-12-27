@@ -9,3 +9,6 @@
 Thumbs.db
 desktop.ini
 .vscode/
+
+# Python が自動で作るファイル
+__pycache__/
