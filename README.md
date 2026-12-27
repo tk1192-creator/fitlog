@@ -144,7 +144,7 @@ STRIDE のホームには、期限切れ・今日が期限・作業中の件数�
 ES Modules と Service Worker を使っているため、`index.html` をダブルクリックで開くのではなく、ローカルサーバー経由で開きます。
 
 ```powershell
-cd C:\Users\tk119\dev\fitlog
+cd <fitlog フォルダの場所>
 python -m http.server 8000
 ```
 
